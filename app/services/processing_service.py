@@ -31,7 +31,9 @@ from app.services.ai_insight_service import (
     create_ai_insight
 )
 
-from app.services.webhook_sender import send_webhook_notifications
+from app.services.webhook_sender import (
+    send_webhook_notifications
+)
 
 
 def process_dataset(
@@ -66,6 +68,9 @@ def process_dataset(
 
         profile["categorical_statistics"] = get_categorical_statistics(df)
 
+        # -------------------------------
+        # Run Drift Analysis for BATCHES
+        # -------------------------------
         if dataset.dataset_type == "BATCH":
 
             baseline_dataset = db.query(Dataset).filter(
@@ -73,108 +78,119 @@ def process_dataset(
                 Dataset.dataset_type == "BASELINE"
             ).first()
 
-            if baseline_dataset:
-
-                comparison = prepare_dataset_comparison(
-                    baseline_dataset.file_path,
-                    dataset.file_path
+            if not baseline_dataset:
+                raise ValueError(
+                    "Baseline dataset not found for this ML Model."
                 )
 
-                profile["drift_analysis"] = {
-                    "comparison": {
-                        "numeric_columns": comparison["numeric_columns"],
-                        "categorical_columns": comparison["categorical_columns"]
-                    },
-                    "psi_results": comparison["psi_results"],
-                    "ks_results": comparison["ks_results"],
-                    "chi_square_results": comparison["chi_square_results"],
-                    "js_results": comparison["js_results"],
-                    "missing_value_drift": comparison["missing_value_drift"],
-                    "health_score": comparison["health_score"]
-                }
+            comparison = prepare_dataset_comparison(
+                baseline_dataset.file_path,
+                dataset.file_path
+            )
 
-                create_drift_report(
+            profile["drift_analysis"] = {
+                "comparison": {
+                    "numeric_columns": comparison["numeric_columns"],
+                    "categorical_columns": comparison["categorical_columns"]
+                },
+                "psi_results": comparison["psi_results"],
+                "ks_results": comparison["ks_results"],
+                "chi_square_results": comparison["chi_square_results"],
+                "js_results": comparison["js_results"],
+                "missing_value_drift": comparison["missing_value_drift"],
+                "health_score": comparison["health_score"]
+            }
+
+            create_drift_report(
+                db=db,
+                batch_id=batch.id,
+                psi_results=comparison["psi_results"],
+                ks_results=comparison["ks_results"],
+                chi_square_results=comparison["chi_square_results"],
+                js_results=comparison["js_results"],
+                missing_value_drift=comparison["missing_value_drift"],
+                health_score=comparison["health_score"]
+            )
+
+            health_score = comparison["health_score"]
+
+            batch.health_score = health_score
+
+            if health_score < 40:
+                create_alert(
                     db=db,
                     batch_id=batch.id,
-                    psi_results=comparison["psi_results"],
-                    ks_results=comparison["ks_results"],
-                    chi_square_results=comparison["chi_square_results"],
-                    js_results=comparison["js_results"],
-                    missing_value_drift=comparison["missing_value_drift"],
-                    health_score=comparison["health_score"]
+                    severity="HIGH",
+                    message="Severe data drift detected."
                 )
 
-                health_score = comparison["health_score"]
-
-                batch.health_score = health_score
-
-                if health_score < 40:
-                    create_alert(
-                        db=db,
-                        batch_id=batch.id,
-                        severity="HIGH",
-                        message="Severe data drift detected."
-                    )
-
-                elif health_score < 70:
-                    create_alert(
-                        db=db,
-                        batch_id=batch.id,
-                        severity="MEDIUM",
-                        message="Moderate data drift detected."
-                    )
-
-                elif health_score < 90:
-                    create_alert(
-                        db=db,
-                        batch_id=batch.id,
-                        severity="LOW",
-                        message="Minor data drift detected."
-                    )
-
-                ai_result = generate_ai_insight(
-                    health_score
-                )
-
-                create_ai_insight(
+            elif health_score < 70:
+                create_alert(
                     db=db,
                     batch_id=batch.id,
-                    insight=ai_result["insight"],
-                    recommendation=ai_result["recommendation"]
+                    severity="MEDIUM",
+                    message="Moderate data drift detected."
                 )
 
-                payload = {
-                    "batch_id": batch.id,
-                    "dataset_id": dataset.id,
-                    "health_score": health_score,
-                    "status": batch.status,
-                    "severity": (
-                        "HIGH" if health_score < 40
-                        else "MEDIUM" if health_score < 70
-                        else "LOW" if health_score < 90
-                        else "NONE"
-                    ),
-                    "message": (
-                        "Severe data drift detected." if health_score < 40
-                        else "Moderate data drift detected." if health_score < 70
-                        else "Minor data drift detected." if health_score < 90
-                        else "No significant drift detected."
-                    ),
-                    "ai_insight": ai_result["insight"],
-                    "recommendation": ai_result["recommendation"],
-                    "timestamp": datetime.utcnow().isoformat()
-                }
-
-                send_webhook_notifications(
+            elif health_score < 90:
+                create_alert(
                     db=db,
-                    payload=payload
+                    batch_id=batch.id,
+                    severity="LOW",
+                    message="Minor data drift detected."
                 )
 
+            ai_result = generate_ai_insight(
+                health_score
+            )
 
+            create_ai_insight(
+                db=db,
+                batch_id=batch.id,
+                insight=ai_result["insight"],
+                recommendation=ai_result["recommendation"]
+            )
+
+        # -----------------------------------
+        # Mark Processing Completed
+        # (Works for BASELINE and BATCH)
+        # -----------------------------------
         batch.status = "Completed"
         batch.processing_completed_at = datetime.utcnow()
 
         db.commit()
+
+        # -----------------------------------
+        # Send Webhook only for BATCH datasets
+        # -----------------------------------
+        if dataset.dataset_type == "BATCH":
+
+            payload = {
+                "batch_id": batch.id,
+                "dataset_id": dataset.id,
+                "health_score": health_score,
+                "status": batch.status,
+                "severity": (
+                    "HIGH" if health_score < 40
+                    else "MEDIUM" if health_score < 70
+                    else "LOW" if health_score < 90
+                    else "NONE"
+                ),
+                "message": (
+                    "Severe data drift detected." if health_score < 40
+                    else "Moderate data drift detected." if health_score < 70
+                    else "Minor data drift detected." if health_score < 90
+                    else "No significant drift detected."
+                ),
+                "ai_insight": ai_result["insight"],
+                "recommendation": ai_result["recommendation"],
+                "timestamp": datetime.utcnow().isoformat()
+            }
+
+            send_webhook_notifications(
+                db=db,
+                payload=payload
+            )
 
         return profile
 

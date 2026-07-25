@@ -3,6 +3,9 @@ from sqlalchemy.orm import Session
 
 from app.database.dependencies import get_db
 
+from app.models.user import User
+from app.services.auth_service import get_current_active_user
+
 from app.schemas.ai_insight_schema import (
     AIInsightResponse
 )
@@ -24,9 +27,13 @@ router = APIRouter(
     response_model=list[AIInsightResponse]
 )
 def read_all_ai_insights(
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
 ):
-    return get_all_ai_insights(db)
+    return get_all_ai_insights(
+        db=db,
+        current_user=current_user
+    )
 
 
 @router.get(
@@ -35,11 +42,13 @@ def read_all_ai_insights(
 )
 def read_ai_insight(
     insight_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
 ):
     return get_ai_insight_by_id(
-        db,
-        insight_id
+        db=db,
+        insight_id=insight_id,
+        current_user=current_user
     )
 
 
@@ -49,9 +58,11 @@ def read_ai_insight(
 )
 def read_batch_ai_insights(
     batch_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
 ):
     return get_ai_insights_by_batch(
-        db,
-        batch_id
+        db=db,
+        batch_id=batch_id,
+        current_user=current_user
     )

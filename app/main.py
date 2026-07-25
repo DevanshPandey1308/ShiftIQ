@@ -1,20 +1,16 @@
 from fastapi import FastAPI
 
-from app.routers.user_router import router as user_router
-from app.routers.datasets_router import router as dataset_router
-from app.routers.batch_router import router as batch_router
-from app.routers.ml_model_router import router as ml_model_router
-
-from app.routers.drift_report_router import router as drift_report_router
-
-from app.routers.alert_router import router as alert_router
-
 from app.routers.ai_insight_router import router as ai_insight_router
-
-from app.routers.dashboard_router import (
-    router as dashboard_router
-)
-
+from app.routers.alert_router import router as alert_router
+from app.routers.auth_router import router as auth_router
+from app.routers.batch_router import router as batch_router
+from app.routers.dashboard_router import router as dashboard_router
+from app.routers.datasets_router import router as dataset_router
+from app.routers.drift_report_router import router as drift_report_router
+from app.routers.health_router import router as health_router
+from app.routers.metrics_router import router as metrics_router
+from app.routers.ml_model_router import router as ml_model_router
+from app.routers.user_router import router as user_router
 from app.routers import webhook_router
 
 app = FastAPI(
@@ -22,6 +18,7 @@ app = FastAPI(
     version="1.0.0"
 )
 
+app.include_router(auth_router)
 app.include_router(user_router)
 app.include_router(dataset_router)
 app.include_router(batch_router)
@@ -31,10 +28,12 @@ app.include_router(alert_router)
 app.include_router(ai_insight_router)
 app.include_router(dashboard_router)
 app.include_router(webhook_router.router)
+app.include_router(health_router)
+app.include_router(metrics_router)
 
 
 @app.get("/")
 def home():
-    return{
+    return {
         "message": "Welcome to ShiftIQ API"
     }

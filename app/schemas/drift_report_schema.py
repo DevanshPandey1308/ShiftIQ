@@ -54,3 +54,43 @@ class BatchComparisonResponse(BaseModel):
     chi_square_comparison: dict
     js_comparison: dict
     missing_value_comparison: dict
+
+class DriftReportSummaryResponse(BaseModel):
+    batch_id: int
+
+    status: str
+
+    health_score: float
+
+    severity: str
+
+    processing_started_at: datetime | None
+
+    processing_completed_at: datetime | None
+
+    created_at: datetime
+
+class DriftHistoryItemResponse(BaseModel):
+    batch_id: int
+
+    dataset_name: str
+
+    health_score: float
+
+    severity: str
+
+    processed_at: datetime | None
+
+    created_at: datetime
+
+    model_config = {
+        "from_attributes": True
+    }
+
+
+class DriftHistoryResponse(BaseModel):
+    baseline_dataset_id: int
+
+    model_id: int
+
+    history: list[DriftHistoryItemResponse]

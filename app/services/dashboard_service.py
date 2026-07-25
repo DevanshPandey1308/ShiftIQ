@@ -6,54 +6,121 @@ from app.models.dataset import Dataset
 from app.models.batch import Batch
 from app.models.alert import Alert
 
-from app.models.alert import Alert
 from app.models.ai_insight import AIInsight
+from app.models.user import User
 
+
+def _get_user_model_ids(
+    db: Session,
+    current_user: User
+):
+    return [
+        model.id
+        for model in (
+            db.query(MLModel)
+            .filter(
+                MLModel.owner_id == current_user.id
+            )
+            .all()
+        )
+    ]
 
 def get_dashboard_summary(
-    db: Session
+    db: Session,
+    current_user: User
 ):
-    total_models = db.query(
-        MLModel
-    ).count()
+    model_ids = _get_user_model_ids(
+        db=db,
+        current_user=current_user
+    )
 
-    total_datasets = db.query(
-        Dataset
-    ).count()
+    total_models = len(model_ids)
 
-    total_batches = db.query(
-        Batch
-    ).count()
-
-    completed_batches = db.query(
-        Batch
-    ).filter(
-        Batch.status == "Completed"
-    ).count()
-
-    failed_batches = db.query(
-        Batch
-    ).filter(
-        Batch.status == "Failed"
-    ).count()
-
-    active_alerts = db.query(
-        Alert
-    ).filter(
-        Alert.is_resolved.is_(False)
-    ).count()
-
-    average_health_score = db.query(
-        func.avg(
-            Batch.health_score
+    total_datasets = (
+        db.query(Dataset)
+        .filter(
+            Dataset.model_id.in_(model_ids)
         )
-    ).scalar()
+        .count()
+    )
 
-    latest_batch = db.query(
-        Batch
-    ).order_by(
-        Batch.id.desc()
-    ).first()
+    dataset_ids = [
+        dataset.id
+        for dataset in (
+            db.query(Dataset)
+            .filter(
+                Dataset.model_id.in_(model_ids)
+            )
+            .all()
+        )
+    ]
+
+    batch_ids = [
+        batch.id
+        for batch in (
+            db.query(Batch)
+            .filter(
+                Batch.dataset_id.in_(dataset_ids)
+            )
+            .all()
+        )
+    ]
+
+    total_batches = (
+        db.query(Batch)
+        .filter(
+            Batch.dataset_id.in_(dataset_ids)
+        )
+        .count()
+    )
+
+    completed_batches = (
+        db.query(Batch)
+        .filter(
+            Batch.dataset_id.in_(dataset_ids),
+            Batch.status == "Completed"
+        )
+        .count()
+    )
+
+    failed_batches = (
+        db.query(Batch)
+        .filter(
+            Batch.dataset_id.in_(dataset_ids),
+            Batch.status == "Failed"
+        )
+        .count()
+    )
+
+    active_alerts = (
+        db.query(Alert)
+        .filter(
+            Alert.batch_id.in_(batch_ids),
+            Alert.is_resolved.is_(False)
+        )
+        .count()
+    )
+
+    average_health_score = (
+        db.query(
+            func.avg(Batch.health_score)
+        )
+        .filter(
+            Batch.dataset_id.in_(dataset_ids)
+        )
+        .scalar()
+    )
+
+    latest_batch = (
+        db.query(Batch)
+        .filter(
+            Batch.dataset_id.in_(dataset_ids)
+        )
+        .order_by(
+            Batch.id.desc()
+        )
+        .first()
+    )
 
     if average_health_score is not None:
         average_health_score = round(
@@ -75,10 +142,30 @@ def get_dashboard_summary(
 
 def get_recent_batches(
     db: Session,
+    current_user: User,
     limit: int = 10
 ):
+    model_ids = _get_user_model_ids(
+        db=db,
+        current_user=current_user
+    )
+
+    dataset_ids = [
+        dataset.id
+        for dataset in (
+            db.query(Dataset)
+            .filter(
+                Dataset.model_id.in_(model_ids)
+            )
+            .all()
+        )
+    ]
+
     return (
         db.query(Batch)
+        .filter(
+            Batch.dataset_id.in_(dataset_ids)
+        )
         .order_by(
             Batch.id.desc()
         )
@@ -86,13 +173,32 @@ def get_recent_batches(
         .all()
     )
 
+
 def get_health_trend(
     db: Session,
+    current_user: User,
     limit: int = 10
 ):
+    model_ids = _get_user_model_ids(
+        db=db,
+        current_user=current_user
+    )
+
+    dataset_ids = [
+        dataset.id
+        for dataset in (
+            db.query(Dataset)
+            .filter(
+                Dataset.model_id.in_(model_ids)
+            )
+            .all()
+        )
+    ]
+
     batches = (
         db.query(Batch)
         .filter(
+            Batch.dataset_id.in_(dataset_ids),
             Batch.health_score.is_not(None)
         )
         .order_by(
@@ -113,30 +219,50 @@ def get_health_trend(
         for batch in batches
     ]
 
+
 def get_alert_analytics(
-    db: Session
+    db: Session,
+    current_user: User
 ):
-    total_alerts = db.query(
-        Alert
-    ).count()
+    model_ids = _get_user_model_ids(
+        db=db,
+        current_user=current_user
+    )
 
-    high_alerts = db.query(
-        Alert
-    ).filter(
-        Alert.severity == "HIGH"
-    ).count()
+    total_alerts = (
+        db.query(Alert)
+        .filter(
+            Alert.model_id.in_(model_ids)
+        )
+        .count()
+    )
 
-    medium_alerts = db.query(
-        Alert
-    ).filter(
-        Alert.severity == "MEDIUM"
-    ).count()
+    high_alerts = (
+        db.query(Alert)
+        .filter(
+            Alert.model_id.in_(model_ids),
+            Alert.severity == "HIGH"
+        )
+        .count()
+    )
 
-    low_alerts = db.query(
-        Alert
-    ).filter(
-        Alert.severity == "LOW"
-    ).count()
+    medium_alerts = (
+        db.query(Alert)
+        .filter(
+            Alert.model_id.in_(model_ids),
+            Alert.severity == "MEDIUM"
+        )
+        .count()
+    )
+
+    low_alerts = (
+        db.query(Alert)
+        .filter(
+            Alert.model_id.in_(model_ids),
+            Alert.severity == "LOW"
+        )
+        .count()
+    )
 
     return {
         "total_alerts": total_alerts,
@@ -144,25 +270,44 @@ def get_alert_analytics(
         "medium_alerts": medium_alerts,
         "low_alerts": low_alerts
     }
+    
 
 def get_model_analytics(
-    db: Session
+    db: Session,
+    current_user: User
 ):
-    models = db.query(MLModel).all()
+    models = (
+        db.query(MLModel)
+        .filter(
+            MLModel.owner_id == current_user.id
+        )
+        .all()
+    )
 
     result = []
 
     for model in models:
 
-        datasets = db.query(Dataset).filter(
-            Dataset.model_id == model.id
-        ).all()
+        datasets = (
+            db.query(Dataset)
+            .filter(
+                Dataset.model_id == model.id
+            )
+            .all()
+        )
 
-        dataset_ids = [dataset.id for dataset in datasets]
+        dataset_ids = [
+            dataset.id
+            for dataset in datasets
+        ]
 
-        batches = db.query(Batch).filter(
-            Batch.dataset_id.in_(dataset_ids)
-        ).all()
+        batches = (
+            db.query(Batch)
+            .filter(
+                Batch.dataset_id.in_(dataset_ids)
+            )
+            .all()
+        )
 
         total_batches = len(batches)
 
@@ -173,17 +318,19 @@ def get_model_analytics(
         ]
 
         average_health = (
-            round(sum(health_scores) / len(health_scores), 2)
+            round(
+                sum(health_scores) / len(health_scores),
+                2
+            )
             if health_scores
             else None
         )
 
         latest_batch = (
-            sorted(
+            max(
                 batches,
-                key=lambda batch: batch.id,
-                reverse=True
-            )[0]
+                key=lambda batch: batch.id
+            )
             if batches
             else None
         )
@@ -202,16 +349,35 @@ def get_model_analytics(
 
     return result
 
+
 def get_recent_activity(
     db: Session,
+    current_user: User,
     limit: int = 10
 ):
+    model_ids = _get_user_model_ids(
+        db=db,
+        current_user=current_user
+    )
+
+    dataset_ids = [
+        dataset.id
+        for dataset in (
+            db.query(Dataset)
+            .filter(
+                Dataset.model_id.in_(model_ids)
+            )
+            .all()
+        )
+    ]
+
     activities = []
 
     # Recent batches
     batches = (
         db.query(Batch)
         .filter(
+            Batch.dataset_id.in_(dataset_ids),
             Batch.processing_completed_at.is_not(None)
         )
         .order_by(
@@ -231,6 +397,9 @@ def get_recent_activity(
     # Recent alerts
     alerts = (
         db.query(Alert)
+        .filter(
+            Alert.model_id.in_(model_ids)
+        )
         .order_by(
             Alert.created_at.desc()
         )
@@ -248,6 +417,9 @@ def get_recent_activity(
     # Recent AI insights
     insights = (
         db.query(AIInsight)
+        .filter(
+            AIInsight.model_id.in_(model_ids)
+        )
         .order_by(
             AIInsight.created_at.desc()
         )
@@ -263,7 +435,7 @@ def get_recent_activity(
         })
 
     activities.sort(
-        key=lambda x: x["timestamp"],
+        key=lambda activity: activity["timestamp"],
         reverse=True
     )
 

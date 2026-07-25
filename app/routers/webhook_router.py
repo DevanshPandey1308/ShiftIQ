@@ -3,11 +3,16 @@ from sqlalchemy.orm import Session
 from typing import List
 
 from app.database.dependencies import get_db
+
+from app.models.user import User
+from app.services.auth_service import get_current_active_user
+
 from app.schemas.webhook_schema import (
     WebhookCreate,
     WebhookUpdate,
     WebhookResponse
 )
+
 from app.services.webhook_service import (
     create_webhook,
     get_all_webhooks,
@@ -28,9 +33,13 @@ router = APIRouter(
 )
 def create_new_webhook(
     webhook: WebhookCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
 ):
-    return create_webhook(db, webhook)
+    return create_webhook(
+        db=db,
+        webhook=webhook
+    )
 
 
 @router.get(
@@ -38,9 +47,10 @@ def create_new_webhook(
     response_model=List[WebhookResponse]
 )
 def read_all_webhooks(
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
 ):
-    return get_all_webhooks(db)
+    return get_all_webhooks(db=db)
 
 
 @router.get(
@@ -49,9 +59,13 @@ def read_all_webhooks(
 )
 def read_webhook(
     webhook_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
 ):
-    return get_webhook_by_id(db, webhook_id)
+    return get_webhook_by_id(
+        db=db,
+        webhook_id=webhook_id
+    )
 
 
 @router.put(
@@ -61,12 +75,13 @@ def read_webhook(
 def edit_webhook(
     webhook_id: int,
     webhook: WebhookUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
 ):
     return update_webhook(
-        db,
-        webhook_id,
-        webhook
+        db=db,
+        webhook_id=webhook_id,
+        webhook_data=webhook
     )
 
 
@@ -75,9 +90,10 @@ def edit_webhook(
 )
 def remove_webhook(
     webhook_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
 ):
     return delete_webhook(
-        db,
-        webhook_id
+        db=db,
+        webhook_id=webhook_id
     )

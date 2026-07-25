@@ -17,41 +17,59 @@ from app.services.dataset_service import (
     get_dataset_profile
 )
 
+from app.services.auth_service import get_current_active_user
+from app.models.user import User
+
 router = APIRouter(prefix="/datasets", tags=["datasets"])
 
 
 @router.post("/", response_model=DatasetResponse)
 def register_dataset(
     name: str = Form(...),
-    owner_id: int = Form(...),
     file: UploadFile = File(...),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
 ):
     return create_dataset(
-        db,
-        name,
-        owner_id,
-        file
+        db=db,
+        name=name,
+        file=file,
+        current_user=current_user
+    )
+
+@router.get("/", response_model=list[DatasetResponse])
+def read_all_datasets(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
+):
+    return get_all_datasets(
+        db=db,
+        current_user=current_user
     )
 
 
-@router.get("/", response_model=list[DatasetResponse])
-def read_all_datasets(db: Session = Depends(get_db)):
-    return get_all_datasets(db)
-
-
 @router.get("/{dataset_id}", response_model=DatasetResponse)
-def read_dataset(dataset_id: int, db: Session = Depends(get_db)):
-    return get_dataset_by_id(db, dataset_id)
+def read_dataset(
+    dataset_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
+):
+    return get_dataset_by_id(
+        db=db,
+        dataset_id=dataset_id,
+        current_user=current_user
+    )
 
 @router.get("/{dataset_id}/profile")
 def read_dataset_profile(
     dataset_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
 ):
     return get_dataset_profile(
-        db,
-        dataset_id
+        db=db,
+        dataset_id=dataset_id,
+        current_user=current_user
     )
 
 
@@ -60,13 +78,24 @@ def update_existing_dataset(
     dataset_id: int,
     dataset: DatasetUpdate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
 ):
-    return update_dataset(db, dataset_id, dataset)
+    return update_dataset(
+        db=db,
+        dataset_id=dataset_id,
+        dataset_data=dataset,
+        current_user=current_user
+    )
 
 
 @router.delete("/{dataset_id}")
 def delete_existing_dataset(
     dataset_id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
 ):
-    return delete_dataset(db, dataset_id)
+    return delete_dataset(
+        db=db,
+        dataset_id=dataset_id,
+        current_user=current_user
+    )

@@ -3,13 +3,8 @@ from sqlalchemy.orm import Session
 
 from app.database.dependencies import get_db
 
-from app.schemas.dashboard_schema import (
-    DashboardSummaryResponse
-)
-
-from app.services.dashboard_service import (
-    get_dashboard_summary
-)
+from app.models.user import User
+from app.services.auth_service import get_current_active_user
 
 from app.schemas.dashboard_schema import (
     DashboardSummaryResponse,
@@ -40,9 +35,14 @@ router = APIRouter(
     response_model=DashboardSummaryResponse
 )
 def read_dashboard_summary(
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
 ):
-    return get_dashboard_summary(db)
+    return get_dashboard_summary(
+        db=db,
+        current_user=current_user
+    )
+
 
 @router.get(
     "/batches",
@@ -50,12 +50,15 @@ def read_dashboard_summary(
 )
 def read_recent_batches(
     limit: int = 10,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
 ):
     return get_recent_batches(
-        db,
-        limit
+        db=db,
+        current_user=current_user,
+        limit=limit
     )
+
 
 @router.get(
     "/health-trend",
@@ -63,30 +66,43 @@ def read_recent_batches(
 )
 def read_health_trend(
     limit: int = 10,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
 ):
     return get_health_trend(
-        db,
-        limit
+        db=db,
+        current_user=current_user,
+        limit=limit
     )
+
 
 @router.get(
     "/alert-analytics",
     response_model=AlertAnalyticsResponse
 )
 def read_alert_analytics(
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
 ):
-    return get_alert_analytics(db)
+    return get_alert_analytics(
+        db=db,
+        current_user=current_user
+    )
+
 
 @router.get(
     "/model-analytics",
     response_model=list[ModelAnalyticsResponse]
 )
 def read_model_analytics(
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
 ):
-    return get_model_analytics(db)
+    return get_model_analytics(
+        db=db,
+        current_user=current_user
+    )
+
 
 @router.get(
     "/recent-activity",
@@ -94,9 +110,11 @@ def read_model_analytics(
 )
 def read_recent_activity(
     limit: int = 10,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
 ):
     return get_recent_activity(
-        db,
-        limit
+        db=db,
+        current_user=current_user,
+        limit=limit
     )

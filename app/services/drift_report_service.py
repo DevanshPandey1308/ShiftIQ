@@ -1,7 +1,81 @@
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
+from fastapi.responses import Response
+
+import csv
+import io
+import json
+
+from app.models.batch import Batch
+from app.models.dataset import Dataset
 from app.models.drift_report import DriftReport
+from app.models.user import User
+
 from app.utils.feature_ranking import rank_features
+
+def _get_authorized_batch(
+    db: Session,
+    batch_id: int,
+    current_user: User
+) -> Batch:
+
+    batch = (
+        db.query(Batch)
+        .filter(Batch.id == batch_id)
+        .first()
+    )
+
+    if not batch:
+        raise HTTPException(
+            status_code=404,
+            detail="Batch not found."
+        )
+
+    dataset = (
+        db.query(Dataset)
+        .filter(Dataset.id == batch.dataset_id)
+        .first()
+    )
+
+    if not dataset:
+        raise HTTPException(
+            status_code=404,
+            detail="Dataset not found."
+        )
+
+    if dataset.owner_id != current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="You are not authorized to access this batch."
+        )
+
+    return batch
+
+def _get_authorized_report(
+    db: Session,
+    report_id: int,
+    current_user: User
+) -> DriftReport:
+
+    report = (
+        db.query(DriftReport)
+        .filter(DriftReport.id == report_id)
+        .first()
+    )
+
+    if not report:
+        raise HTTPException(
+            status_code=404,
+            detail="Drift report not found."
+        )
+
+    _get_authorized_batch(
+        db=db,
+        batch_id=report.batch_id,
+        current_user=current_user
+    )
+
+    return report
 
 def create_drift_report(
     db: Session,
@@ -30,35 +104,46 @@ def create_drift_report(
     return report
 
 def get_all_drift_reports(
-    db: Session
+    db: Session,
+    current_user: User
 ):
-    return db.query(DriftReport).all()
-
+    return (
+        db.query(DriftReport)
+        .join(Batch)
+        .join(Dataset)
+        .filter(
+            Dataset.owner_id == current_user.id
+        )
+        .all()
+    )
 
 def get_drift_report_by_id(
     db: Session,
-    report_id: int
+    report_id: int,
+    current_user: User
 ):
-    report = db.query(DriftReport).filter(
-        DriftReport.id == report_id
-    ).first()
-
-    if not report:
-        raise HTTPException(
-            status_code=404,
-            detail="Drift Report not found."
-        )
-
-    return report
-
+    return _get_authorized_report(
+        db=db,
+        report_id=report_id,
+        current_user=current_user
+    )
 
 def get_drift_report_by_batch(
     db: Session,
-    batch_id: int
+    batch_id: int,
+    current_user: User
 ):
-    report = db.query(DriftReport).filter(
-        DriftReport.batch_id == batch_id
-    ).first()
+    _get_authorized_batch(
+        db=db,
+        batch_id=batch_id,
+        current_user=current_user
+    )
+
+    report = (
+        db.query(DriftReport)
+        .filter(DriftReport.batch_id == batch_id)
+        .first()
+    )
 
     if not report:
         raise HTTPException(
@@ -70,11 +155,20 @@ def get_drift_report_by_batch(
 
 def get_feature_ranking_by_batch(
     db: Session,
-    batch_id: int
+    batch_id: int,
+    current_user: User
 ):
-    report = db.query(DriftReport).filter(
-        DriftReport.batch_id == batch_id
-    ).first()
+    _get_authorized_batch(
+        db=db,
+        batch_id=batch_id,
+        current_user=current_user
+    )
+
+    report = (
+        db.query(DriftReport)
+        .filter(DriftReport.batch_id == batch_id)
+        .first()
+    )
 
     if not report:
         raise HTTPException(
@@ -91,15 +185,32 @@ def get_feature_ranking_by_batch(
 def compare_drift_reports(
     db: Session,
     batch_a: int,
-    batch_b: int
+    batch_b: int,
+    current_user: User
 ):
-    report_a = db.query(DriftReport).filter(
-        DriftReport.batch_id == batch_a
-    ).first()
+    _get_authorized_batch(
+        db=db,
+        batch_id=batch_a,
+        current_user=current_user
+    )
 
-    report_b = db.query(DriftReport).filter(
-        DriftReport.batch_id == batch_b
-    ).first()
+    _get_authorized_batch(
+        db=db,
+        batch_id=batch_b,
+        current_user=current_user
+    )
+
+    report_a = (
+        db.query(DriftReport)
+        .filter(DriftReport.batch_id == batch_a)
+        .first()
+    )
+
+    report_b = (
+        db.query(DriftReport)
+        .filter(DriftReport.batch_id == batch_b)
+        .first()
+    )
 
     if not report_a or not report_b:
         raise HTTPException(
@@ -153,3 +264,243 @@ def compare_drift_reports(
             "batch_b": report_b.missing_value_drift
         }
     }
+
+def get_drift_report_summary(
+    db: Session,
+    batch_id: int,
+    current_user: User
+):
+    batch = _get_authorized_batch(
+        db=db,
+        batch_id=batch_id,
+        current_user=current_user
+    )
+
+    report = (
+        db.query(DriftReport)
+        .filter(DriftReport.batch_id == batch_id)
+        .first()
+    )
+
+    if not report:
+        raise HTTPException(
+            status_code=404,
+            detail="Drift Report not found."
+        )
+
+    health_score = report.health_score
+
+    if health_score >= 90:
+        severity = "NONE"
+    elif health_score >= 70:
+        severity = "LOW"
+    elif health_score >= 40:
+        severity = "MEDIUM"
+    else:
+        severity = "HIGH"
+
+    return {
+        "batch_id": batch.id,
+        "status": batch.status,
+        "health_score": report.health_score,
+        "severity": severity,
+        "processing_started_at": batch.processing_started_at,
+        "processing_completed_at": batch.processing_completed_at,
+        "created_at": report.created_at
+    }
+
+def get_drift_history(
+    db: Session,
+    baseline_dataset_id: int,
+    current_user: User
+):
+    baseline = (
+        db.query(Dataset)
+        .filter(Dataset.id == baseline_dataset_id)
+        .first()
+    )
+
+    if not baseline:
+        raise HTTPException(
+            status_code=404,
+            detail="Baseline dataset not found."
+        )
+
+    if baseline.owner_id != current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="You are not authorized to access this baseline dataset."
+        )
+
+    if baseline.dataset_type != "BASELINE":
+        raise HTTPException(
+            status_code=400,
+            detail="Provided dataset is not a baseline dataset."
+        )
+
+    batch_datasets = (
+        db.query(Dataset)
+        .filter(
+            Dataset.model_id == baseline.model_id,
+            Dataset.dataset_type == "BATCH"
+        )
+        .order_by(Dataset.created_at.asc())
+        .all()
+    )
+
+    history = []
+
+    for dataset in batch_datasets:
+
+        if not dataset.batches:
+            continue
+
+        batch = dataset.batches[0]
+
+        if not batch.drift_report:
+            continue
+
+        report = batch.drift_report
+
+        if report.health_score >= 90:
+            severity = "NONE"
+        elif report.health_score >= 70:
+            severity = "LOW"
+        elif report.health_score >= 40:
+            severity = "MEDIUM"
+        else:
+            severity = "HIGH"
+
+        history.append({
+            "batch_id": batch.id,
+            "dataset_name": dataset.name,
+            "health_score": report.health_score,
+            "severity": severity,
+            "processed_at": batch.processing_completed_at,
+            "created_at": report.created_at
+        })
+
+    return {
+        "baseline_dataset_id": baseline.id,
+        "model_id": baseline.model_id,
+        "history": history
+    }
+
+def export_drift_report_json(
+    db: Session,
+    batch_id: int,
+    current_user: User
+):
+    _get_authorized_batch(
+        db=db,
+        batch_id=batch_id,
+        current_user=current_user
+    )
+
+    report = (
+        db.query(DriftReport)
+        .filter(DriftReport.batch_id == batch_id)
+        .first()
+    )
+
+    if not report:
+        raise HTTPException(
+            status_code=404,
+            detail="Drift Report not found."
+        )
+
+    report_data = {
+        "id": report.id,
+        "batch_id": report.batch_id,
+        "psi_results": report.psi_results,
+        "ks_results": report.ks_results,
+        "chi_square_results": report.chi_square_results,
+        "js_results": report.js_results,
+        "missing_value_drift": report.missing_value_drift,
+        "health_score": report.health_score,
+        "created_at": report.created_at.isoformat()
+    }
+
+    json_content = json.dumps(
+        report_data,
+        indent=4
+    )
+
+    return Response(
+        content=json_content,
+        media_type="application/json",
+        headers={
+            "Content-Disposition":
+            f'attachment; filename="drift_report_batch_{batch_id}.json"'
+        }
+    )
+
+def export_drift_report_csv(
+    db: Session,
+    batch_id: int,
+    current_user: User
+):
+    _get_authorized_batch(
+        db=db,
+        batch_id=batch_id,
+        current_user=current_user
+    )
+
+    report = (
+        db.query(DriftReport)
+        .filter(DriftReport.batch_id == batch_id)
+        .first()
+    )
+
+    if not report:
+        raise HTTPException(
+            status_code=404,
+            detail="Drift Report not found."
+        )
+
+    output = io.StringIO()
+
+    writer = csv.writer(output)
+
+    writer.writerow([
+        "Feature",
+        "PSI",
+        "PSI Status",
+        "KS Statistic",
+        "KS P-Value",
+        "KS Drift",
+        "JS Divergence"
+    ])
+
+    features = report.psi_results.keys()
+
+    for feature in features:
+
+        psi = report.psi_results.get(feature, {})
+
+        ks = report.ks_results.get(feature, {})
+
+        js = report.js_results.get(feature, {})
+
+        writer.writerow([
+            feature,
+            psi.get("psi"),
+            psi.get("status"),
+            ks.get("ks_statistic"),
+            ks.get("p_value"),
+            ks.get("drift_detected"),
+            js.get("js_divergence")
+        ])
+
+    csv_content = output.getvalue()
+
+    output.close()
+
+    return Response(
+        content=csv_content,
+        media_type="text/csv",
+        headers={
+            "Content-Disposition":
+            f'attachment; filename="drift_report_batch_{batch_id}.csv"'
+        }
+    )

@@ -3,6 +3,9 @@ from sqlalchemy.orm import Session
 
 from app.database.dependencies import get_db
 
+from app.models.user import User
+from app.services.auth_service import get_current_active_user
+
 from app.schemas.alert_schema import (
     AlertResponse
 )
@@ -24,9 +27,13 @@ router = APIRouter(
     response_model=list[AlertResponse]
 )
 def read_all_alerts(
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
 ):
-    return get_all_alerts(db)
+    return get_all_alerts(
+        db=db,
+        current_user=current_user
+    )
 
 
 @router.get(
@@ -35,11 +42,13 @@ def read_all_alerts(
 )
 def read_alert(
     alert_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
 ):
     return get_alert_by_id(
-        db,
-        alert_id
+        db=db,
+        alert_id=alert_id,
+        current_user=current_user
     )
 
 
@@ -49,9 +58,11 @@ def read_alert(
 )
 def read_batch_alerts(
     batch_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
 ):
     return get_alerts_by_batch(
-        db,
-        batch_id
+        db=db,
+        batch_id=batch_id,
+        current_user=current_user
     )

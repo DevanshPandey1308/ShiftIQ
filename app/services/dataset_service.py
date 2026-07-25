@@ -76,16 +76,10 @@ def _create_dataset_with_processing(
 def create_dataset(
     db: Session,
     name: str,
-    owner_id: int,
-    file: UploadFile
+    file: UploadFile,
+    current_user: User
 ):
-    owner = db.query(User).filter(User.id == owner_id).first()
 
-    if not owner:
-        raise HTTPException(
-            status_code=404,
-            detail="Owner not found."
-        )
 
     metadata = extract_csv_metadata(file)
 
@@ -96,34 +90,29 @@ def create_dataset(
     return _create_dataset_with_processing(
         db=db,
         name=name,
-        owner_id=owner_id,
+        owner_id=current_user.id,
         file_path=file_path,
         metadata=metadata
     )
 
 
-def get_all_datasets(db: Session):
-    return db.query(Dataset).all()
-
-
-def get_dataset_by_id(db: Session, dataset_id: int):
-    dataset = db.query(Dataset).filter(
-        Dataset.id == dataset_id
-    ).first()
-
-    if not dataset:
-        raise HTTPException(
-            status_code=404,
-            detail="Dataset not found."
+def get_all_datasets(
+    db: Session,
+    current_user: User
+):
+    return (
+        db.query(Dataset)
+        .filter(
+            Dataset.owner_id == current_user.id
         )
+        .all()
+    )
 
-    return dataset
 
-
-def update_dataset(
+def get_dataset_by_id(
     db: Session,
     dataset_id: int,
-    dataset_data: DatasetUpdate
+    current_user: User
 ):
     dataset = db.query(Dataset).filter(
         Dataset.id == dataset_id
@@ -135,26 +124,21 @@ def update_dataset(
             detail="Dataset not found."
         )
 
-    owner = db.query(User).filter(
-        User.id == dataset_data.owner_id
-    ).first()
-
-    if not owner:
+    if dataset.owner_id != current_user.id:
         raise HTTPException(
-            status_code=404,
-            detail="Owner not found."
+            status_code=403,
+            detail="You are not authorized to access this dataset."
         )
-
-    dataset.name = dataset_data.name
-    dataset.owner_id = dataset_data.owner_id
-
-    db.commit()
-    db.refresh(dataset)
 
     return dataset
 
 
-def delete_dataset(db: Session, dataset_id: int):
+def update_dataset(
+    db: Session,
+    dataset_id: int,
+    dataset_data: DatasetUpdate,
+    current_user: User
+):
     dataset = db.query(Dataset).filter(
         Dataset.id == dataset_id
     ).first()
@@ -163,6 +147,41 @@ def delete_dataset(db: Session, dataset_id: int):
         raise HTTPException(
             status_code=404,
             detail="Dataset not found."
+        )
+
+    if dataset.owner_id != current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="You are not authorized to update this dataset."
+        )
+
+    dataset.name = dataset_data.name
+
+    db.commit()
+    db.refresh(dataset)
+
+    return dataset
+
+
+def delete_dataset(
+    db: Session,
+    dataset_id: int,
+    current_user: User
+):
+    dataset = db.query(Dataset).filter(
+        Dataset.id == dataset_id
+    ).first()
+
+    if not dataset:
+        raise HTTPException(
+            status_code=404,
+            detail="Dataset not found."
+        )
+
+    if dataset.owner_id != current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="You are not authorized to delete this dataset."
         )
 
     db.delete(dataset)
@@ -174,7 +193,8 @@ def delete_dataset(db: Session, dataset_id: int):
 
 def get_dataset_profile(
     db: Session,
-    dataset_id: int
+    dataset_id: int,
+    current_user: User
 ):
     dataset = db.query(Dataset).filter(
         Dataset.id == dataset_id
@@ -184,6 +204,12 @@ def get_dataset_profile(
         raise HTTPException(
             status_code=404,
             detail="Dataset not found."
+        )
+
+    if dataset.owner_id != current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="You are not authorized to access this dataset."
         )
 
     df = pd.read_csv(dataset.file_path)
@@ -200,11 +226,10 @@ def register_baseline_dataset(
     db: Session,
     model_id: int,
     name: str,
-    file: UploadFile
+    file: UploadFile,
+    current_user: User
 ):
-    """
-    Register a baseline dataset for an ML Model.
-    """
+
 
     # Verify that the ML Model exists
     model = db.query(MLModel).filter(
@@ -215,6 +240,12 @@ def register_baseline_dataset(
         raise HTTPException(
             status_code=404,
             detail="ML Model not found."
+        )
+
+    if model.owner_id != current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="You are not authorized to upload a baseline dataset for this model."
         )
     
     existing_baseline = db.query(Dataset).filter(
@@ -248,11 +279,9 @@ def register_batch_dataset(
     db: Session,
     model_id: int,
     name: str,
-    file: UploadFile
+    file: UploadFile,
+    current_user: User
 ):
-    """
-    Register a new production batch for an ML Model.
-    """
 
     # Verify ML Model exists
     model = db.query(MLModel).filter(
@@ -263,6 +292,12 @@ def register_batch_dataset(
         raise HTTPException(
             status_code=404,
             detail="ML Model not found."
+        )
+
+    if model.owner_id != current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="You are not authorized to upload a batch dataset for this model."
         )
 
     # Verify baseline dataset exists
