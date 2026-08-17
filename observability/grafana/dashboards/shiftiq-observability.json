@@ -1,0 +1,49 @@
+{
+  "annotations": {"list": []},
+  "editable": true,
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Batch Processing Success Rate",
+      "targets": [{"expr": "sum(rate(shiftiq_batch_processing_successes_total[5m]))", "refId": "A"}],
+      "gridPos": {"h": 8, "w": 6, "x": 0, "y": 0}
+    },
+    {
+      "type": "stat",
+      "title": "Batch Processing Failures",
+      "targets": [{"expr": "sum(rate(shiftiq_batch_processing_failures_total[5m]))", "refId": "A"}],
+      "gridPos": {"h": 8, "w": 6, "x": 6, "y": 0}
+    },
+    {
+      "type": "stat",
+      "title": "Processing Jobs In Progress",
+      "targets": [{"expr": "sum(shiftiq_batch_processing_jobs)", "refId": "A"}],
+      "gridPos": {"h": 8, "w": 6, "x": 12, "y": 0}
+    },
+    {
+      "type": "timeseries",
+      "title": "Average Processing Duration",
+      "targets": [{"expr": "sum(rate(shiftiq_batch_processing_duration_seconds_sum[5m])) / sum(rate(shiftiq_batch_processing_duration_seconds_count[5m]))", "refId": "A"}],
+      "gridPos": {"h": 8, "w": 6, "x": 18, "y": 0}
+    },
+    {
+      "type": "timeseries",
+      "title": "Drift Health Score Trend",
+      "targets": [{"expr": "sum(rate(shiftiq_drift_health_score_sum[1h])) / sum(rate(shiftiq_drift_health_score_count[1h]))", "refId": "A"}],
+      "gridPos": {"h": 10, "w": 12, "x": 0, "y": 8}
+    },
+    {
+      "type": "timeseries",
+      "title": "Health Score Distribution",
+      "targets": [{"expr": "sum(increase(shiftiq_drift_health_score_bucket[1h])) by (le)", "refId": "A"}],
+      "gridPos": {"h": 10, "w": 12, "x": 12, "y": 8}
+    }
+  ],
+  "schemaVersion": 39,
+  "tags": ["shiftiq", "observability"],
+  "templating": {"list": []},
+  "time": {"from": "now-6h", "to": "now"},
+  "title": "ShiftIQ Observability",
+  "uid": "shiftiq-observability",
+  "version": 1
+}

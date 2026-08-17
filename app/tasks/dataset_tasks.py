@@ -6,6 +6,11 @@ from app.services.processing_service import process_dataset
 from app.models.processing_job import ProcessingJob
 from app.models.batch import Batch
 from app.models.dataset import Dataset
+from app.services.prometheus_metrics import (
+    complete_batch_processing,
+    fail_batch_processing,
+    start_batch_processing,
+)
 from datetime import datetime
 from uuid import uuid4
 
@@ -31,6 +36,7 @@ def process_dataset_task(batch_id: int):
 @celery_app.task(name="process_blueprint_batch_task")
 def process_blueprint_batch_task(batch_id: int, job_id: int):
     db = SessionLocal()
+    metric_started_at = None
     try:
         job = db.query(ProcessingJob).filter(ProcessingJob.id == job_id).first()
         batch = db.query(Batch).filter(Batch.id == batch_id).first()
@@ -42,6 +48,7 @@ def process_blueprint_batch_task(batch_id: int, job_id: int):
         batch.status = "processing"
         batch.processing_started_at = job.started_at
         db.commit()
+        metric_started_at = start_batch_processing()
 
         process_dataset(db=db, batch_id=batch_id)
 
@@ -50,6 +57,7 @@ def process_blueprint_batch_task(batch_id: int, job_id: int):
         batch.status = "completed"
         batch.processing_completed_at = job.completed_at
         db.commit()
+        complete_batch_processing(metric_started_at, getattr(batch, "health_score", None))
     except Exception as exc:
         db.rollback()
         job = db.query(ProcessingJob).filter(ProcessingJob.id == job_id).first()
@@ -62,6 +70,8 @@ def process_blueprint_batch_task(batch_id: int, job_id: int):
             batch.status = "failed"
             batch.processing_completed_at = datetime.utcnow()
         db.commit()
+        if metric_started_at is not None:
+            fail_batch_processing(metric_started_at)
         raise
     finally:
         db.close()

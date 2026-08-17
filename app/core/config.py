@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     AUTO_CHECKS_CRON_MINUTE: str = "0"
     AUTO_CHECKS_CRON_HOUR: str = "2"
     AUTO_CHECKS_CRON_DAY_OF_WEEK: str = "*"
+    PROMETHEUS_MULTIPROC_DIR: str | None = None
 
     model_config = SettingsConfigDict(
         env_file=".env",
