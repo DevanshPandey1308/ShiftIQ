@@ -14,6 +14,7 @@ from app.routers.ml_model_router import router as ml_model_router
 from app.routers.user_router import router as user_router
 from app.routers import webhook_router
 from app.routers.baseline_router import router as baseline_router
+from app.routers.report_router import router as report_router
 
 
 app = FastAPI(
@@ -36,6 +37,7 @@ app.add_middleware(
 
 app.include_router(auth_router)
 app.include_router(baseline_router)
+app.include_router(report_router)
 app.include_router(user_router)
 app.include_router(dataset_router)
 app.include_router(batch_router)

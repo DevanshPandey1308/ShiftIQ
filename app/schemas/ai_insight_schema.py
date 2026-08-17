@@ -17,3 +17,9 @@ class AIInsightResponse(BaseModel):
     model_config = {
         "from_attributes": True
     }
+
+
+class AIReportResponse(BaseModel):
+    batch_id: int
+    report: str
+    model: str

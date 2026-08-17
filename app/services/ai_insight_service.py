@@ -1,10 +1,16 @@
-from fastapi import HTTPException
+import json
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.models.ai_insight import AIInsight
 from app.models.batch import Batch
 from app.models.dataset import Dataset
 from app.models.user import User
+from app.services.drift_report_service import get_drift_report_by_batch
 
 
 def _get_authorized_batch(
@@ -137,3 +143,121 @@ def get_ai_insights_by_batch(
         )
         .all()
     )
+
+
+def _severity_for_health_score(health_score: float) -> str:
+    if health_score >= 90:
+        return "none"
+    if health_score >= 70:
+        return "low"
+    if health_score >= 40:
+        return "medium"
+    return "high"
+
+
+def _feature_statistics(report) -> list[dict]:
+    features = set(report.psi_results or {})
+    features.update(report.ks_results or {})
+    features.update(report.chi_square_results or {})
+    features.update(report.js_results or {})
+    features.update(report.missing_value_drift or {})
+
+    statistics = []
+    for feature in sorted(features):
+        psi = (report.psi_results or {}).get(feature, {})
+        ks = (report.ks_results or {}).get(feature, {})
+        chi_square = (report.chi_square_results or {}).get(feature, {})
+        js = (report.js_results or {}).get(feature, {})
+        missing = (report.missing_value_drift or {}).get(feature, {})
+        statistics.append({
+            "feature": feature,
+            "psi": psi.get("psi") if isinstance(psi, dict) else psi,
+            "psi_status": psi.get("status") if isinstance(psi, dict) else None,
+            "ks_statistic": ks.get("ks_statistic") if isinstance(ks, dict) else None,
+            "ks_p_value": ks.get("p_value") if isinstance(ks, dict) else None,
+            "ks_drift_detected": ks.get("drift_detected") if isinstance(ks, dict) else None,
+            "chi_square": chi_square,
+            "js_divergence": js.get("js_divergence") if isinstance(js, dict) else js,
+            "missing_value_drift": missing,
+        })
+    return statistics
+
+
+def _build_ai_report_prompt(report) -> str:
+    summary = {
+        "health_score": report.health_score,
+        "severity": _severity_for_health_score(report.health_score),
+        "feature_statistics": _feature_statistics(report),
+    }
+    return (
+        "You are a data-drift analyst writing for business stakeholders. "
+        "Use only the structured drift statistics below. Explain the overall severity, "
+        "the most important feature drift with relevant values, likely business/model impact, "
+        "and practical next steps. Do not invent data or claim causation. "
+        "Return a concise plain-English report with short paragraphs.\n\n"
+        f"DRIFT_STATISTICS_JSON:\n{json.dumps(summary, default=str)}"
+    )
+
+
+def _get_ai_report_configuration() -> tuple[str, str]:
+    provider = (settings.AI_REPORT_PROVIDER or "").casefold()
+
+    if provider != "openai" or not settings.OPENAI_API_KEY or not settings.OPENAI_MODEL:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "AI report generation is not configured. Set AI_REPORT_PROVIDER=openai, "
+                "OPENAI_API_KEY, and OPENAI_MODEL."
+            ),
+        )
+
+    return settings.OPENAI_API_KEY, settings.OPENAI_MODEL
+
+
+def _generate_openai_report(prompt: str, api_key: str, model: str) -> str:
+    """Generate a report through OpenAI's chat-completions API without persisting it."""
+    payload = json.dumps({
+        "model": model,
+        "messages": [
+            {
+                "role": "system",
+                "content": "Produce accurate, business-readable data-drift reports.",
+            },
+            {"role": "user", "content": prompt},
+        ],
+        "temperature": 0.2,
+    }).encode("utf-8")
+    request = Request(
+        "https://api.openai.com/v1/chat/completions",
+        data=payload,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+
+    try:
+        with urlopen(request, timeout=30) as response:
+            result = json.loads(response.read().decode("utf-8"))
+        text = result["choices"][0]["message"]["content"]
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("The LLM returned an empty report.")
+        return text.strip()
+    except (HTTPError, URLError, OSError, KeyError, IndexError, TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="AI report generation is temporarily unavailable.",
+        ) from exc
+
+
+def generate_ai_drift_report(
+    db: Session,
+    batch_id: int,
+    current_user: User,
+) -> dict:
+    report = get_drift_report_by_batch(db, batch_id, current_user)
+    api_key, model = _get_ai_report_configuration()
+    text = _generate_openai_report(_build_ai_report_prompt(report), api_key, model)
+
+    return {"batch_id": batch_id, "report": text, "model": model}

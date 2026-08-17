@@ -56,3 +56,9 @@ export interface BatchComparison {
   js_comparison: Record<string, any>;
   missing_value_comparison: Record<string, any>;
 }
+
+export interface AIReport {
+  batch_id: number;
+  report: string;
+  model: string;
+}

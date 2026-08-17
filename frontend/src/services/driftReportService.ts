@@ -6,6 +6,7 @@ import type {
   DriftReportSummary,
   DriftHistory,
   BatchComparison,
+  AIReport,
 } from "@/types/driftReport";
 
 export const driftReportService = {
@@ -99,6 +100,11 @@ export const driftReportService = {
       }
     );
 
+    return response.data;
+  },
+
+  async getAIReport(batchId: number): Promise<AIReport> {
+    const response = await api.get<AIReport>(`/reports/${batchId}/ai`);
     return response.data;
   },
 };

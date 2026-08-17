@@ -17,6 +17,7 @@ import type {
   DriftReportSummary,
   DriftHistory,
   BatchComparison,
+  AIReport,
 } from "@/types/driftReport";
 
 import type { Dataset } from "@/types/dataset";
@@ -39,6 +40,10 @@ export default function DriftReports() {
 
   const [comparison, setComparison] =
     useState<BatchComparison | null>(null);
+
+  const [aiReport, setAIReport] = useState<AIReport | null>(null);
+  const [loadingAIReport, setLoadingAIReport] = useState(false);
+  const [aiReportError, setAIReportError] = useState("");
 
   const [compareA, setCompareA] = useState("");
   const [compareB, setCompareB] = useState("");
@@ -103,6 +108,8 @@ export default function DriftReports() {
       setLoadingDetails(true);
       setSelectedReport(report);
       setComparison(null);
+      setAIReport(null);
+      setAIReportError("");
 
       const [
         featureData,
@@ -226,6 +233,25 @@ export default function DriftReports() {
     } catch (err) {
       console.error(err);
       setError(`Unable to download ${type.toUpperCase()} report.`);
+    }
+  }
+
+  async function generateAIReport() {
+    if (!selectedReport) {
+      return;
+    }
+
+    try {
+      setLoadingAIReport(true);
+      setAIReportError("");
+      setAIReport(await driftReportService.getAIReport(selectedReport.batch_id));
+    } catch (err: any) {
+      setAIReport(null);
+      setAIReportError(
+        err?.response?.data?.detail || "Unable to generate the AI report."
+      );
+    } finally {
+      setLoadingAIReport(false);
     }
   }
 
@@ -473,6 +499,14 @@ export default function DriftReports() {
                         CSV
                       </button>
 
+                      <button
+                        onClick={generateAIReport}
+                        disabled={loadingAIReport}
+                        className="flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {loadingAIReport ? "Generating..." : "AI Report"}
+                      </button>
+
                     </div>
 
                   </div>
@@ -522,6 +556,42 @@ export default function DriftReports() {
                     </div>
 
                   </div>
+
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <h2 className="text-xl font-bold text-slate-900">
+                        AI-Generated Plain English Report
+                      </h2>
+                      <p className="mt-1 text-sm text-slate-500">
+                        A business-readable explanation based on this batch's stored drift statistics.
+                      </p>
+                    </div>
+                    {aiReport && (
+                      <span className="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
+                        {aiReport.model}
+                      </span>
+                    )}
+                  </div>
+
+                  {aiReportError && (
+                    <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                      {aiReportError}
+                    </p>
+                  )}
+
+                  {aiReport ? (
+                    <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-slate-700">
+                      {aiReport.report}
+                    </p>
+                  ) : !aiReportError && (
+                    <p className="mt-4 text-sm text-slate-500">
+                      Select “AI Report” to generate an explanation for this drift report.
+                    </p>
+                  )}
 
                 </div>
 

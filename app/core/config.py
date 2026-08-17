@@ -6,6 +6,9 @@ class Settings(BaseSettings):
     SECRET_KEY: str
     ALGORITHM: str
     ACCESS_TOKEN_EXPIRE_MINUTES: int
+    AI_REPORT_PROVIDER: str | None = None
+    OPENAI_API_KEY: str | None = None
+    OPENAI_MODEL: str | None = None
 
     model_config = SettingsConfigDict(
         env_file=".env",
