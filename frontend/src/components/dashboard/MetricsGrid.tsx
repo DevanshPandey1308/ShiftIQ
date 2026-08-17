@@ -1,53 +1,52 @@
 import {
   BrainCircuit,
-  Database,
   Bell,
   Activity,
+  FileBarChart2,
 } from "lucide-react";
 
 import MetricCard from "./MetricCard";
-import type { DashboardSummary } from "@/types/dashboard";
-
 interface MetricsGridProps {
-  data: DashboardSummary;
+  modelCount: number | null;
+  activeBatchCount: number | null;
+  reportCount: number | null;
+  openAlertCount: number | null;
 }
 
 export default function MetricsGrid({
-  data,
+  modelCount,
+  activeBatchCount,
+  reportCount,
+  openAlertCount,
 }: MetricsGridProps) {
-  const healthScore =
-    data.average_health_score !== null
-      ? `${data.average_health_score}%`
-      : "N/A";
-
   return (
-    <section className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
+    <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <MetricCard
-        title="Models"
-        value={data.total_models}
+        title="Total models"
+        value={modelCount ?? "—"}
         description="Registered ML models"
         icon={BrainCircuit}
       />
 
       <MetricCard
-        title="Datasets"
-        value={data.total_datasets}
-        description="Available datasets"
-        icon={Database}
+        title="Active batches"
+        value={activeBatchCount ?? "—"}
+        description="Queued or processing"
+        icon={Activity}
       />
 
       <MetricCard
-        title="Open Alerts"
-        value={data.active_alerts}
+        title="Drift reports"
+        value={reportCount ?? "—"}
+        description="Completed analyses"
+        icon={FileBarChart2}
+      />
+
+      <MetricCard
+        title="Open alerts"
+        value={openAlertCount ?? "—"}
         description="Require attention"
         icon={Bell}
-      />
-
-      <MetricCard
-        title="Health Score"
-        value={healthScore}
-        description="Overall system health"
-        icon={Activity}
       />
     </section>
   );

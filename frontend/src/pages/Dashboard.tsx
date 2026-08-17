@@ -10,6 +10,8 @@ import WelcomeBanner from "@/components/dashboard/WelcomeBanner";
 import { alertService, type Alert } from "@/services/alertService";
 import { dashboardService } from "@/services/dashboardService";
 import { driftReportService } from "@/services/driftReportService";
+import { batchService } from "@/services/batchService";
+import { modelService } from "@/services/modelService";
 import { getSessionUser } from "@/lib/session";
 import type { AlertAnalytics, DashboardSummary, HealthTrendPoint } from "@/types/dashboard";
 import type { DriftReport } from "@/types/driftReport";
@@ -21,6 +23,8 @@ export default function Dashboard() {
   const [alertAnalytics, setAlertAnalytics] = useState<AlertAnalytics | null>(null);
   const [reports, setReports] = useState<DriftReport[]>([]);
   const [alerts, setAlerts] = useState<Alert[]>([]);
+  const [modelCount, setModelCount] = useState<number | null>(null);
+  const [activeBatchCount, setActiveBatchCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [reportsLoading, setReportsLoading] = useState(true);
   const [alertsLoading, setAlertsLoading] = useState(true);
@@ -80,9 +84,21 @@ export default function Dashboard() {
       }
     }
 
+    async function loadKpis() {
+      try {
+        const [models, batches] = await Promise.all([modelService.getAll(), batchService.getAll()]);
+        if (!active) return;
+        setModelCount(models.length);
+        setActiveBatchCount(batches.filter((batch) => !["completed", "failed"].includes(batch.status.toLowerCase())).length);
+      } catch (requestError) {
+        console.error("Failed to load dashboard KPIs:", requestError);
+      }
+    }
+
     void loadDashboard();
     void loadReports();
     void loadAlerts();
+    void loadKpis();
     return () => { active = false; };
   }, []);
 
@@ -90,5 +106,5 @@ export default function Dashboard() {
   if (error) return <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-center"><AlertTriangle className="size-8 text-destructive" /><p className="font-medium text-foreground">Dashboard unavailable</p><p className="text-sm text-muted-foreground">{error}</p></div>;
   if (!summary || !alertAnalytics) return <div className="flex min-h-[60vh] items-center justify-center text-sm text-muted-foreground">Dashboard data is unavailable.</div>;
 
-  return <div className="space-y-6 lg:space-y-8"><WelcomeBanner userName={user.name} /><MetricsGrid data={summary} /><section className="grid gap-6 xl:grid-cols-3"><div className="xl:col-span-2"><DriftTrendChart data={healthTrend} /></div><RecentAlerts data={alertAnalytics} alerts={alerts} loading={alertsLoading} error={alertsError} /></section><section className="grid gap-6 xl:grid-cols-5"><div className="xl:col-span-3"><RecentDriftReports reports={reports} loading={reportsLoading} error={reportsError} /></div><div className="xl:col-span-2"><QuickActions /></div></section></div>;
+  return <div className="space-y-6 lg:space-y-8"><WelcomeBanner userName={user.name} /><MetricsGrid modelCount={modelCount} activeBatchCount={activeBatchCount} reportCount={reportsLoading || reportsError ? null : reports.length} openAlertCount={alertsLoading || alertsError ? null : alerts.filter((alert) => !alert.is_resolved).length} /><section className="grid gap-6 xl:grid-cols-3"><div className="xl:col-span-2"><DriftTrendChart data={healthTrend} /></div><RecentAlerts data={alertAnalytics} alerts={alerts} loading={alertsLoading} error={alertsError} /></section><section className="grid gap-6 xl:grid-cols-5"><div className="xl:col-span-3"><RecentDriftReports reports={reports} loading={reportsLoading} error={reportsError} /></div><div className="xl:col-span-2"><QuickActions /></div></section></div>;
 }

@@ -16,8 +16,8 @@
   --muted-foreground: #64748b;
   --accent: #eef2ff;
   --accent-foreground: #312e81;
-  --border: #e2e8f0;
-  --input: #e2e8f0;
+  --border: #e8ebf2;
+  --input: #dfe4ed;
   --ring: #818cf8;
   --destructive: #dc2626;
   --radius: 0.75rem;
@@ -39,8 +39,8 @@
   --muted-foreground: #94a3b8;
   --accent: #1e293b;
   --accent-foreground: #e5e7eb;
-  --border: #243041;
-  --input: #334155;
+  --border: #263246;
+  --input: #344154;
   --ring: #818cf8;
   --destructive: #f87171;
 }

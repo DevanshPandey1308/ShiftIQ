@@ -16,18 +16,17 @@ export default function SidebarItem({
   return (
     <NavLink
       to={href}
+      end
       onClick={onNavigate}
       className={({ isActive }) =>
-        `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-200 ${
+        `group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
           isActive
-            ? "bg-primary/10 text-primary"
-            : "text-muted-foreground hover:bg-muted hover:text-foreground"
+            ? "bg-primary/10 font-semibold text-primary shadow-sm shadow-primary/5 before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-primary"
+            : "text-muted-foreground hover:bg-muted/80 hover:text-foreground"
         }`
       }
     >
-      <Icon className="h-5 w-5" />
-
-      <span>{title}</span>
+      {({ isActive }) => <><Icon className={`h-5 w-5 transition-colors ${isActive ? "text-primary" : "text-muted-foreground group-hover:text-foreground"}`} /><span>{title}</span></>}
     </NavLink>
   );
 }

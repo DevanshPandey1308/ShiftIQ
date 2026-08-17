@@ -19,24 +19,24 @@ export default function MetricCard({
   icon: Icon,
 }: MetricCardProps) {
   return (
-    <Card>
-      <CardContent className="flex items-center justify-between p-6">
+    <Card className="min-h-36 transition-shadow hover:shadow-md">
+      <CardContent className="flex h-full items-center justify-between p-6">
         <div>
-          <p className="text-sm font-medium text-slate-500">
+          <p className="text-sm font-medium text-muted-foreground">
             {title}
           </p>
 
-          <p className="mt-2 text-3xl font-bold text-slate-900">
+          <p className="mt-2 text-3xl font-semibold tracking-tight text-foreground">
             {value}
           </p>
 
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-muted-foreground">
             {description}
           </p>
         </div>
 
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50">
-          <Icon className="h-5 w-5 text-blue-600" />
+        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10">
+          <Icon className="h-5 w-5 text-primary" />
         </div>
       </CardContent>
     </Card>
