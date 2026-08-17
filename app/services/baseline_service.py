@@ -4,13 +4,17 @@ from sqlalchemy.orm import Session
 from app.models.dataset import Dataset
 from app.models.ml_model import MLModel
 from app.models.user import User
-from app.utils.file_handler import save_uploaded_file
 from app.utils.profiler import (
     generate_dataset_profile,
     get_categorical_statistics,
     get_numeric_statistics,
 )
 from app.utils.tabular import json_safe, read_tabular_file, read_uploaded_tabular_file
+from app.services.storage_service import (
+    ObjectStorageError,
+    build_baseline_object_key,
+    get_object_storage,
+)
 
 
 def _get_baseline(db: Session, baseline_id: int, current_user: User) -> Dataset:
@@ -44,11 +48,9 @@ def create_baseline(
     profile = generate_dataset_profile(dataframe)
     profile["numeric_statistics"] = get_numeric_statistics(dataframe)
     profile["categorical_statistics"] = get_categorical_statistics(dataframe)
-    file_path = save_uploaded_file(file)
-
     baseline = Dataset(
         name=name,
-        file_path=file_path,
+        file_path="",
         owner_id=current_user.id,
         model_id=model_id,
         dataset_type="BASELINE",
@@ -57,8 +59,26 @@ def create_baseline(
         profile_data=json_safe(profile)
     )
     db.add(baseline)
-    db.commit()
-    db.refresh(baseline)
+    db.flush()
+
+    file_path = build_baseline_object_key(current_user.id, baseline.id, file.filename)
+    try:
+        get_object_storage().upload_fileobj(file_path, file.file)
+    except ObjectStorageError as exc:
+        db.rollback()
+        raise HTTPException(status_code=503, detail="Unable to store baseline dataset.") from exc
+
+    baseline.file_path = file_path
+    try:
+        db.commit()
+        db.refresh(baseline)
+    except Exception:
+        try:
+            get_object_storage().delete_object(file_path)
+        except ObjectStorageError:
+            pass
+        db.rollback()
+        raise
     return baseline
 
 
@@ -80,13 +100,20 @@ def delete_baseline(db: Session, baseline_id: int, current_user: User) -> dict:
             status_code=status.HTTP_409_CONFLICT,
             detail="Cannot delete a baseline that is referenced by batches."
         )
+    try:
+        get_object_storage().delete_object(baseline.file_path)
+    except ObjectStorageError as exc:
+        raise HTTPException(status_code=503, detail="Unable to delete baseline dataset.") from exc
     db.delete(baseline)
     db.commit()
     return {"message": "Baseline deleted successfully."}
 
 
 def validate_batch_schema(baseline: Dataset, file: UploadFile) -> dict:
-    baseline_dataframe = read_tabular_file(baseline.file_path)
+    try:
+        baseline_dataframe = read_tabular_file(baseline.file_path)
+    except ObjectStorageError as exc:
+        raise HTTPException(status_code=503, detail="Unable to retrieve baseline dataset.") from exc
     batch_dataframe = read_uploaded_tabular_file(file)
     if list(baseline_dataframe.columns) != list(batch_dataframe.columns):
         raise HTTPException(

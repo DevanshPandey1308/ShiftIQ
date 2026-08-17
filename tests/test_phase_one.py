@@ -27,6 +27,14 @@ class FakeSession:
     def commit(self):
         self.committed = True
 
+    def flush(self):
+        for value in self.added:
+            if getattr(value, "id", None) is None:
+                value.id = len(self.added)
+
+    def rollback(self):
+        pass
+
     def refresh(self, value):
         pass
 
@@ -104,7 +112,8 @@ class PhaseOneUnitTests(unittest.TestCase):
         from app.services.baseline_service import create_baseline
 
         db = FakeSession()
-        with patch("app.services.baseline_service.save_uploaded_file", return_value="uploads/base.csv"):
+        with patch("app.services.baseline_service.get_object_storage") as get_storage:
+            get_storage.return_value.upload_fileobj.return_value = None
             baseline = create_baseline(
                 db,
                 "base",
@@ -119,6 +128,7 @@ class PhaseOneUnitTests(unittest.TestCase):
         self.assertIn("cardinality", baseline.profile_data)
         self.assertIn("numeric_statistics", baseline.profile_data)
         self.assertIn("categorical_statistics", baseline.profile_data)
+        self.assertEqual(baseline.file_path, "baselines/7/1/source.csv")
 
     def test_api_key_persists_only_the_hash(self):
         db = FakeSession()

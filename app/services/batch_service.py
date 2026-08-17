@@ -15,8 +15,12 @@ from app.services.processing_service import process_dataset
 from app.database.database import SessionLocal
 from app.services.baseline_service import _get_baseline, validate_batch_schema
 from app.tasks.dataset_tasks import process_blueprint_batch_task
-from app.utils.file_handler import save_uploaded_file
 from fastapi import UploadFile
+from app.services.storage_service import (
+    ObjectStorageError,
+    build_batch_object_key,
+    get_object_storage,
+)
 
 
 def create_batch(
@@ -88,11 +92,10 @@ def upload_batch(
 ) -> dict:
     baseline = _get_baseline(db, baseline_id, current_user)
     metadata = validate_batch_schema(baseline, file)
-    file_path = save_uploaded_file(file)
 
     dataset = Dataset(
         name=name,
-        file_path=file_path,
+        file_path="",
         owner_id=current_user.id,
         model_id=baseline.model_id,
         dataset_type="BATCH",
@@ -109,6 +112,15 @@ def upload_batch(
     )
     db.add(batch)
     db.flush()
+
+    file_path = build_batch_object_key(current_user.id, batch.id, file.filename)
+    try:
+        get_object_storage().upload_fileobj(file_path, file.file)
+    except ObjectStorageError as exc:
+        db.rollback()
+        raise HTTPException(status_code=503, detail="Unable to store batch dataset.") from exc
+
+    dataset.file_path = file_path
 
     job = ProcessingJob(batch_id=batch.id, status="pending")
     db.add(job)

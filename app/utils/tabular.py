@@ -1,8 +1,11 @@
 import math
+from io import BytesIO
 from pathlib import Path
 
 import pandas as pd
 from fastapi import HTTPException, UploadFile
+
+from app.services.storage_service import get_object_storage
 
 
 SUPPORTED_TABULAR_EXTENSIONS = {".csv", ".xlsx", ".xls"}
@@ -41,7 +44,9 @@ def read_uploaded_tabular_file(file: UploadFile) -> pd.DataFrame:
 
 def read_tabular_file(file_path: str) -> pd.DataFrame:
     extension = get_tabular_format(file_path)
-    return pd.read_csv(file_path) if extension == ".csv" else pd.read_excel(file_path)
+    contents = get_object_storage().download_bytes(file_path)
+    source = BytesIO(contents)
+    return pd.read_csv(source) if extension == ".csv" else pd.read_excel(source)
 
 
 def json_safe(value):
