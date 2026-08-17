@@ -1,104 +1,34 @@
-import {
-  AlertTriangle,
-  AlertCircle,
-  CheckCircle2,
-} from "lucide-react";
+import { AlertCircle, AlertTriangle, ArrowRight, CheckCircle2, RefreshCw } from "lucide-react";
+import { Link } from "react-router-dom";
 
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import type { Alert } from "@/services/alertService";
 import type { AlertAnalytics } from "@/types/dashboard";
 
-interface RecentAlertsProps {
+type RecentAlertsProps = {
   data: AlertAnalytics;
-}
+  alerts: Alert[];
+  loading: boolean;
+  error: boolean;
+};
 
-export default function RecentAlerts({
-  data,
-}: RecentAlertsProps) {
-  return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>Alert Overview</CardTitle>
+const severityStyles: Record<string, string> = {
+  CRITICAL: "bg-red-500/10 text-red-700 dark:text-red-400",
+  HIGH: "bg-red-500/10 text-red-700 dark:text-red-400",
+  MODERATE: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
+  MEDIUM: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
+  LOW: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+};
 
-          <span className="text-sm text-slate-500">
-            {data.total_alerts} total
-          </span>
-        </div>
-      </CardHeader>
+export default function RecentAlerts({ data, alerts, loading, error }: RecentAlertsProps) {
+  const recent = [...alerts].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).slice(0, 2);
+  const overview = [
+    { label: "High", value: data.high_alerts, description: "Critical attention required", icon: AlertTriangle, color: "text-red-600" },
+    { label: "Medium", value: data.medium_alerts, description: "Review recommended", icon: AlertCircle, color: "text-amber-600" },
+    { label: "Low", value: data.low_alerts, description: "Low severity", icon: CheckCircle2, color: "text-emerald-600" },
+  ];
 
-      <CardContent className="space-y-5">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <AlertTriangle className="h-5 w-5 text-red-600" />
-
-            <div>
-              <p className="font-medium text-slate-900">
-                High Alerts
-              </p>
-
-              <p className="text-sm text-slate-500">
-                Critical attention required
-              </p>
-            </div>
-          </div>
-
-          <span className="font-semibold text-slate-900">
-            {data.high_alerts}
-          </span>
-        </div>
-
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <AlertCircle className="h-5 w-5 text-amber-600" />
-
-            <div>
-              <p className="font-medium text-slate-900">
-                Medium Alerts
-              </p>
-
-              <p className="text-sm text-slate-500">
-                Review recommended
-              </p>
-            </div>
-          </div>
-
-          <span className="font-semibold text-slate-900">
-            {data.medium_alerts}
-          </span>
-        </div>
-
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <CheckCircle2 className="h-5 w-5 text-green-600" />
-
-            <div>
-              <p className="font-medium text-slate-900">
-                Low Alerts
-              </p>
-
-              <p className="text-sm text-slate-500">
-                Low severity
-              </p>
-            </div>
-          </div>
-
-          <span className="font-semibold text-slate-900">
-            {data.low_alerts}
-          </span>
-        </div>
-
-        {data.total_alerts === 0 && (
-          <div className="rounded-lg bg-green-50 px-4 py-3 text-sm text-green-700">
-            No alerts detected. Your monitored systems are currently clear.
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
+  return <Card><CardHeader className="flex-row items-center justify-between"><div><CardTitle>Alert overview</CardTitle><p className="mt-1 text-sm text-muted-foreground">{data.total_alerts} total alert{data.total_alerts === 1 ? "" : "s"}</p></div><Link to="/alerts" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:text-primary/80">View all <ArrowRight className="size-4" /></Link></CardHeader><CardContent className="space-y-5"><div className="space-y-4">{overview.map(({ label, value, description, icon: Icon, color }) => <div key={label} className="flex items-center justify-between"><div className="flex items-center gap-3"><Icon className={`size-5 ${color}`} /><div><p className="font-medium text-foreground">{label} alerts</p><p className="text-sm text-muted-foreground">{description}</p></div></div><span className="font-semibold tabular-nums text-foreground">{value}</span></div>)}</div>
+    <div className="border-t border-border pt-4"><p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Recent activity</p>{loading && <div className="flex items-center gap-2 py-2 text-sm text-muted-foreground"><RefreshCw className="size-4 animate-spin" /> Loading alerts…</div>}{!loading && error && <p className="py-2 text-sm text-muted-foreground">Recent alert details are unavailable.</p>}{!loading && !error && recent.length === 0 && <div className="flex items-center gap-2 rounded-lg bg-emerald-500/10 px-3 py-3 text-sm text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="size-4 shrink-0" /> No recent alerts.</div>}{!loading && !error && recent.map((alert) => <Link key={alert.id} to="/alerts" className="mb-2 block rounded-lg p-2 transition hover:bg-muted"><div className="flex items-center justify-between gap-2"><p className="truncate text-sm font-medium text-foreground">{alert.message}</p><span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${severityStyles[alert.severity.toUpperCase()] ?? "bg-muted text-muted-foreground"}`}>{alert.severity}</span></div><p className="mt-1 text-xs text-muted-foreground">Batch #{alert.batch_id}</p></Link>)}</div>
+  </CardContent></Card>;
 }

@@ -1,36 +1,69 @@
 @import "tailwindcss";
 
-html {
+:root {
   color-scheme: light;
+  --background: #f7f8fc;
+  --foreground: #182033;
+  --card: #ffffff;
+  --card-foreground: #182033;
+  --popover: #ffffff;
+  --popover-foreground: #182033;
+  --primary: #4f46e5;
+  --primary-foreground: #ffffff;
+  --secondary: #eef2ff;
+  --secondary-foreground: #312e81;
+  --muted: #f1f5f9;
+  --muted-foreground: #64748b;
+  --accent: #eef2ff;
+  --accent-foreground: #312e81;
+  --border: #e2e8f0;
+  --input: #e2e8f0;
+  --ring: #818cf8;
+  --destructive: #dc2626;
+  --radius: 0.75rem;
 }
 
-body {
-  margin: 0;
-  min-width: 320px;
-  min-height: 100vh;
+.dark {
+  color-scheme: dark;
+  --background: #0b1120;
+  --foreground: #e5e7eb;
+  --card: #111827;
+  --card-foreground: #e5e7eb;
+  --popover: #111827;
+  --popover-foreground: #e5e7eb;
+  --primary: #818cf8;
+  --primary-foreground: #111827;
+  --secondary: #1e293b;
+  --secondary-foreground: #e0e7ff;
+  --muted: #1e293b;
+  --muted-foreground: #94a3b8;
+  --accent: #1e293b;
+  --accent-foreground: #e5e7eb;
+  --border: #243041;
+  --input: #334155;
+  --ring: #818cf8;
+  --destructive: #f87171;
 }
 
-input,
-textarea,
-select {
-  color: #0f172a !important;
-  background-color: #ffffff !important;
-  -webkit-text-fill-color: #0f172a !important;
-  opacity: 1 !important;
-}
+html, body, #root { min-width: 320px; min-height: 100vh; }
+body { margin: 0; background: var(--background); color: var(--foreground); font-family: "Geist Variable", ui-sans-serif, system-ui, sans-serif; }
+button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+button:not(:disabled), a[href], [role="button"] { cursor: pointer; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+::selection { background: color-mix(in srgb, var(--primary) 25%, transparent); }
+input, textarea, select { color: var(--foreground) !important; background-color: var(--card) !important; border-color: var(--input) !important; -webkit-text-fill-color: var(--foreground) !important; }
+input::placeholder, textarea::placeholder { color: var(--muted-foreground) !important; -webkit-text-fill-color: var(--muted-foreground) !important; }
 
-input::placeholder,
-textarea::placeholder {
-  color: #94a3b8 !important;
-  -webkit-text-fill-color: #94a3b8 !important;
-  opacity: 1;
-}
-
-input:-webkit-autofill,
-input:-webkit-autofill:hover,
-input:-webkit-autofill:focus,
-input:-webkit-autofill:active {
-  -webkit-text-fill-color: #0f172a !important;
-  caret-color: #0f172a !important;
-  transition: background-color 9999s ease-in-out 0s;
-}
+/* Existing pages use Tailwind slate utilities. These bridge them to the shared theme without changing their data flows. */
+.dark .bg-white { background-color: var(--card) !important; }
+.dark .bg-slate-50 { background-color: #172033 !important; }
+.dark .bg-slate-100 { background-color: #1e293b !important; }
+.dark .border-slate-100, .dark .border-slate-200, .dark .border-slate-300 { border-color: var(--border) !important; }
+.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: var(--border) !important; }
+.dark .text-slate-900, .dark .text-slate-800, .dark .text-slate-700 { color: var(--foreground) !important; }
+.dark .text-slate-600, .dark .text-slate-500, .dark .text-slate-400 { color: var(--muted-foreground) !important; }
+.dark .hover\:bg-slate-50:hover, .dark .hover\:bg-slate-100:hover { background-color: #263248 !important; }
+.dark .bg-blue-50 { background-color: rgb(49 46 129 / .25) !important; }
+.dark .bg-green-50 { background-color: rgb(6 78 59 / .28) !important; }
+.dark .bg-red-50 { background-color: rgb(127 29 29 / .28) !important; }
+.dark .bg-amber-50 { background-color: rgb(120 53 15 / .28) !important; }

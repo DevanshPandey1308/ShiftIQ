@@ -8,11 +8,11 @@ export default function WelcomeBanner({
   return (
     <section className="mb-8">
       <div>
-        <h1 className="text-4xl font-bold tracking-tight text-slate-900">
+        <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
           Welcome back, {userName}
         </h1>
 
-        <p className="mt-2 text-base text-slate-500">
+        <p className="mt-2 text-base text-muted-foreground">
           Here's what's happening with your ML systems today.
         </p>
       </div>

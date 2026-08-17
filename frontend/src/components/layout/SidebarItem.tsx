@@ -4,21 +4,24 @@ type SidebarItemProps = {
   title: string;
   icon: LucideIcon;
   href: string;
+  onNavigate?: () => void;
 };
 
 export default function SidebarItem({
   title,
   icon: Icon,
   href,
+  onNavigate,
 }: SidebarItemProps) {
   return (
     <NavLink
       to={href}
+      onClick={onNavigate}
       className={({ isActive }) =>
         `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-200 ${
           isActive
-            ? "bg-blue-50 text-blue-600"
-            : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            ? "bg-primary/10 text-primary"
+            : "text-muted-foreground hover:bg-muted hover:text-foreground"
         }`
       }
     >

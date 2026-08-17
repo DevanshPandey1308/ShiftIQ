@@ -1,104 +1,94 @@
 import { useEffect, useState } from "react";
+import { AlertTriangle, RefreshCw } from "lucide-react";
 
-import WelcomeBanner from "@/components/dashboard/WelcomeBanner";
-import MetricsGrid from "@/components/dashboard/MetricsGrid";
 import DriftTrendChart from "@/components/dashboard/DriftTrendChart";
+import MetricsGrid from "@/components/dashboard/MetricsGrid";
+import QuickActions from "@/components/dashboard/QuickActions";
 import RecentAlerts from "@/components/dashboard/RecentAlerts";
-
+import RecentDriftReports from "@/components/dashboard/RecentDriftReports";
+import WelcomeBanner from "@/components/dashboard/WelcomeBanner";
+import { alertService, type Alert } from "@/services/alertService";
 import { dashboardService } from "@/services/dashboardService";
-
-import type {
-  DashboardSummary,
-  HealthTrendPoint,
-  AlertAnalytics,
-} from "@/types/dashboard";
+import { driftReportService } from "@/services/driftReportService";
+import { getSessionUser } from "@/lib/session";
+import type { AlertAnalytics, DashboardSummary, HealthTrendPoint } from "@/types/dashboard";
+import type { DriftReport } from "@/types/driftReport";
 
 export default function Dashboard() {
+  const user = getSessionUser();
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
-
-  const [healthTrend, setHealthTrend] =
-    useState<HealthTrendPoint[]>([]);
-
-  const [alertAnalytics, setAlertAnalytics] =
-    useState<AlertAnalytics | null>(null);
-
+  const [healthTrend, setHealthTrend] = useState<HealthTrendPoint[]>([]);
+  const [alertAnalytics, setAlertAnalytics] = useState<AlertAnalytics | null>(null);
+  const [reports, setReports] = useState<DriftReport[]>([]);
+  const [alerts, setAlerts] = useState<Alert[]>([]);
   const [loading, setLoading] = useState(true);
-
+  const [reportsLoading, setReportsLoading] = useState(true);
+  const [alertsLoading, setAlertsLoading] = useState(true);
+  const [reportsError, setReportsError] = useState(false);
+  const [alertsError, setAlertsError] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const loadDashboard = async () => {
+    let active = true;
+
+    async function loadDashboard() {
       try {
         setLoading(true);
         setError(null);
-
-        const [
-          summaryData,
-          healthTrendData,
-          alertData,
-        ] = await Promise.all([
+        const [summaryData, healthTrendData, alertData] = await Promise.all([
           dashboardService.getSummary(),
           dashboardService.getHealthTrend(),
           dashboardService.getAlertAnalytics(),
         ]);
-
+        if (!active) return;
         setSummary(summaryData);
         setHealthTrend(healthTrendData);
         setAlertAnalytics(alertData);
-      } catch (err) {
-        console.error("Failed to load dashboard:", err);
-        setError("Unable to load dashboard data.");
+      } catch (requestError) {
+        console.error("Failed to load dashboard:", requestError);
+        if (active) setError("Unable to load dashboard data.");
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
-    };
+    }
 
-    loadDashboard();
+    async function loadReports() {
+      try {
+        setReportsLoading(true);
+        setReportsError(false);
+        const reportData = await driftReportService.getAll();
+        if (active) setReports(reportData);
+      } catch (requestError) {
+        console.error("Failed to load recent drift reports:", requestError);
+        if (active) setReportsError(true);
+      } finally {
+        if (active) setReportsLoading(false);
+      }
+    }
+
+    async function loadAlerts() {
+      try {
+        setAlertsLoading(true);
+        setAlertsError(false);
+        const alertData = await alertService.getAll();
+        if (active) setAlerts(alertData);
+      } catch (requestError) {
+        console.error("Failed to load recent alerts:", requestError);
+        if (active) setAlertsError(true);
+      } finally {
+        if (active) setAlertsLoading(false);
+      }
+    }
+
+    void loadDashboard();
+    void loadReports();
+    void loadAlerts();
+    return () => { active = false; };
   }, []);
 
-  if (loading) {
-    return (
-      <div className="flex min-h-[60vh] items-center justify-center">
-        <p className="text-sm text-slate-500">
-          Loading dashboard...
-        </p>
-      </div>
-    );
-  }
+  if (loading) return <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-muted-foreground"><RefreshCw className="size-5 animate-spin text-primary" /><p className="text-sm">Loading your monitoring workspace…</p></div>;
+  if (error) return <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-center"><AlertTriangle className="size-8 text-destructive" /><p className="font-medium text-foreground">Dashboard unavailable</p><p className="text-sm text-muted-foreground">{error}</p></div>;
+  if (!summary || !alertAnalytics) return <div className="flex min-h-[60vh] items-center justify-center text-sm text-muted-foreground">Dashboard data is unavailable.</div>;
 
-  if (error) {
-    return (
-      <div className="flex min-h-[60vh] items-center justify-center">
-        <p className="text-sm text-red-600">
-          {error}
-        </p>
-      </div>
-    );
-  }
-
-  if (!summary || !alertAnalytics) {
-    return (
-      <div className="flex min-h-[60vh] items-center justify-center">
-        <p className="text-sm text-slate-500">
-          Dashboard data is unavailable.
-        </p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-8">
-      <WelcomeBanner />
-
-      <MetricsGrid data={summary} />
-
-      <section className="grid gap-6 xl:grid-cols-3">
-        <div className="xl:col-span-2">
-          <DriftTrendChart data={healthTrend} />
-        </div>
-
-        <RecentAlerts data={alertAnalytics} />
-      </section>
-    </div>
-  );
+  return <div className="space-y-6 lg:space-y-8"><WelcomeBanner userName={user.name} /><MetricsGrid data={summary} /><section className="grid gap-6 xl:grid-cols-3"><div className="xl:col-span-2"><DriftTrendChart data={healthTrend} /></div><RecentAlerts data={alertAnalytics} alerts={alerts} loading={alertsLoading} error={alertsError} /></section><section className="grid gap-6 xl:grid-cols-5"><div className="xl:col-span-3"><RecentDriftReports reports={reports} loading={reportsLoading} error={reportsError} /></div><div className="xl:col-span-2"><QuickActions /></div></section></div>;
 }
