@@ -36,6 +36,19 @@ from app.services.webhook_sender import (
 )
 
 
+def get_overall_severity(health_score: float) -> str:
+    if health_score >= 90:
+        return "None"
+
+    if health_score >= 70:
+        return "Minor"
+
+    if health_score >= 40:
+        return "Moderate"
+
+    return "Critical"
+
+
 def process_dataset(
     db: Session,
     batch_id: int
@@ -60,7 +73,8 @@ def process_dataset(
 
         db.commit()
 
-        df = pd.read_csv(dataset.file_path)
+        from app.utils.tabular import read_tabular_file
+        df = read_tabular_file(dataset.file_path)
 
         profile = generate_dataset_profile(df)
 
@@ -68,15 +82,14 @@ def process_dataset(
 
         profile["categorical_statistics"] = get_categorical_statistics(df)
 
-        # -------------------------------
-        # Run Drift Analysis for BATCHES
-        # -------------------------------
         if dataset.dataset_type == "BATCH":
 
-            baseline_dataset = db.query(Dataset).filter(
-                Dataset.model_id == dataset.model_id,
-                Dataset.dataset_type == "BASELINE"
-            ).first()
+            baseline_dataset = batch.baseline_dataset
+            if baseline_dataset is None:
+                baseline_dataset = db.query(Dataset).filter(
+                    Dataset.model_id == dataset.model_id,
+                    Dataset.dataset_type == "BASELINE"
+                ).first()
 
             if not baseline_dataset:
                 raise ValueError(
@@ -116,28 +129,23 @@ def process_dataset(
 
             batch.health_score = health_score
 
-            if health_score < 40:
-                create_alert(
-                    db=db,
-                    batch_id=batch.id,
-                    severity="HIGH",
-                    message="Severe data drift detected."
+            severity = get_overall_severity(
+                health_score
+            )
+
+            if severity in {"Moderate", "Critical"}:
+
+                message = (
+                    "Critical data drift detected."
+                    if severity == "Critical"
+                    else "Moderate data drift detected."
                 )
 
-            elif health_score < 70:
                 create_alert(
                     db=db,
                     batch_id=batch.id,
-                    severity="MEDIUM",
-                    message="Moderate data drift detected."
-                )
-
-            elif health_score < 90:
-                create_alert(
-                    db=db,
-                    batch_id=batch.id,
-                    severity="LOW",
-                    message="Minor data drift detected."
+                    severity=severity,
+                    message=message
                 )
 
             ai_result = generate_ai_insight(
@@ -151,18 +159,11 @@ def process_dataset(
                 recommendation=ai_result["recommendation"]
             )
 
-        # -----------------------------------
-        # Mark Processing Completed
-        # (Works for BASELINE and BATCH)
-        # -----------------------------------
         batch.status = "Completed"
         batch.processing_completed_at = datetime.utcnow()
 
         db.commit()
 
-        # -----------------------------------
-        # Send Webhook only for BATCH datasets
-        # -----------------------------------
         if dataset.dataset_type == "BATCH":
 
             payload = {
@@ -170,16 +171,14 @@ def process_dataset(
                 "dataset_id": dataset.id,
                 "health_score": health_score,
                 "status": batch.status,
-                "severity": (
-                    "HIGH" if health_score < 40
-                    else "MEDIUM" if health_score < 70
-                    else "LOW" if health_score < 90
-                    else "NONE"
-                ),
+                "severity": severity,
                 "message": (
-                    "Severe data drift detected." if health_score < 40
-                    else "Moderate data drift detected." if health_score < 70
-                    else "Minor data drift detected." if health_score < 90
+                    "Critical data drift detected."
+                    if severity == "Critical"
+                    else "Moderate data drift detected."
+                    if severity == "Moderate"
+                    else "Minor data drift detected."
+                    if severity == "Minor"
                     else "No significant drift detected."
                 ),
                 "ai_insight": ai_result["insight"],
@@ -187,10 +186,13 @@ def process_dataset(
                 "timestamp": datetime.utcnow().isoformat()
             }
 
-            send_webhook_notifications(
-                db=db,
-                payload=payload
-            )
+            if severity in {"Moderate", "Critical"}:
+
+                send_webhook_notifications(
+                    db=db,
+                    payload=payload,
+                    owner_id=dataset.owner_id
+                )
 
         return profile
 

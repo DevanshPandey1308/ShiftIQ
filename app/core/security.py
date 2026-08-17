@@ -1,3 +1,5 @@
+import hashlib
+
 from passlib.context import CryptContext
 
 # Configure bcrypt as the hashing algorithm
@@ -21,3 +23,7 @@ def verify_password(
         plain_password,
         hashed_password
     )
+
+
+def hash_api_key(api_key: str) -> str:
+    return hashlib.sha256(api_key.encode("utf-8")).hexdigest()

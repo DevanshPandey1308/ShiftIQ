@@ -1,5 +1,5 @@
-import pandas as pd
 from fastapi import UploadFile, HTTPException
+from app.utils.tabular import read_uploaded_tabular_file
 
 
 def extract_csv_metadata(file: UploadFile):
@@ -8,7 +8,7 @@ def extract_csv_metadata(file: UploadFile):
         
         file.file.seek(0)
         
-        df = pd.read_csv(file.file)
+        df = read_uploaded_tabular_file(file)
 
         file.file.seek(0)
 
@@ -20,5 +20,9 @@ def extract_csv_metadata(file: UploadFile):
     except Exception:
         raise HTTPException(
             status_code=400,
-            detail="Unable to process CSV file."
+            detail="Unable to process tabular dataset."
         )
+
+
+def extract_tabular_metadata(file: UploadFile):
+    return extract_csv_metadata(file)

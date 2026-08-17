@@ -5,12 +5,7 @@ from pydantic import BaseModel, HttpUrl
 class WebhookCreate(BaseModel):
     name: str
     url: HttpUrl
-
-
-class WebhookUpdate(BaseModel):
-    name: str | None = None
-    url: HttpUrl | None = None
-    enabled: bool | None = None
+    enabled: bool = True
 
 
 class WebhookResponse(BaseModel):

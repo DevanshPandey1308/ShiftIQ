@@ -229,10 +229,32 @@ def get_alert_analytics(
         current_user=current_user
     )
 
+    dataset_ids = [
+        dataset.id
+        for dataset in (
+            db.query(Dataset)
+            .filter(
+                Dataset.model_id.in_(model_ids)
+            )
+            .all()
+        )
+    ]
+
+    batch_ids = [
+        batch.id
+        for batch in (
+            db.query(Batch)
+            .filter(
+                Batch.dataset_id.in_(dataset_ids)
+            )
+            .all()
+        )
+    ]
+
     total_alerts = (
         db.query(Alert)
         .filter(
-            Alert.model_id.in_(model_ids)
+            Alert.batch_id.in_(batch_ids)
         )
         .count()
     )
@@ -240,7 +262,7 @@ def get_alert_analytics(
     high_alerts = (
         db.query(Alert)
         .filter(
-            Alert.model_id.in_(model_ids),
+            Alert.batch_id.in_(batch_ids),
             Alert.severity == "HIGH"
         )
         .count()
@@ -249,7 +271,7 @@ def get_alert_analytics(
     medium_alerts = (
         db.query(Alert)
         .filter(
-            Alert.model_id.in_(model_ids),
+            Alert.batch_id.in_(batch_ids),
             Alert.severity == "MEDIUM"
         )
         .count()
@@ -258,7 +280,7 @@ def get_alert_analytics(
     low_alerts = (
         db.query(Alert)
         .filter(
-            Alert.model_id.in_(model_ids),
+            Alert.batch_id.in_(batch_ids),
             Alert.severity == "LOW"
         )
         .count()

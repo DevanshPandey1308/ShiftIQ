@@ -32,6 +32,11 @@ class TokenData(BaseModel):
     email: EmailStr | None = None
 
 
+class APIKeyResponse(BaseModel):
+    api_key: str
+    token_type: Literal["api_key"] = "api_key"
+
+
 class UserResponse(BaseModel):
     id: int
     username: str

@@ -34,8 +34,14 @@ class DatasetResponse(BaseModel):
 
     column_count: int | None
 
+    profile_data: dict | None = None
+
     created_at: datetime
 
     model_config = {
         "from_attributes": True
     }
+
+
+class BaselineResponse(DatasetResponse):
+    pass

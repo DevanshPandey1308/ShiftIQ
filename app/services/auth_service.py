@@ -1,16 +1,20 @@
-from fastapi import Depends, HTTPException, status
+import secrets
+
+from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from jose import JWTError
 from sqlalchemy.orm import Session
 
 from app.core.jwt_handler import create_access_token, verify_access_token
-from app.core.security import hash_password, verify_password
+from app.core.security import hash_api_key, hash_password, verify_password
 from app.database.dependencies import get_db
 from app.models.user import User
+from app.models.api_key import APIKey
 from app.schemas.auth_schema import UserRegister
 
 oauth2_scheme = OAuth2PasswordBearer(
-    tokenUrl="/auth/login"
+    tokenUrl="/auth/login",
+    auto_error=False
 )
 
 
@@ -92,8 +96,22 @@ def authenticate_user(
         "token_type": "bearer"
     }
 
+def create_api_key(
+    db: Session,
+    current_user: User
+) -> str:
+    raw_key = secrets.token_urlsafe(32)
+    db.add(APIKey(
+        owner_id=current_user.id,
+        key_hash=hash_api_key(raw_key)
+    ))
+    db.commit()
+    return raw_key
+
+
 def get_current_user(
-    token: str = Depends(oauth2_scheme),
+    token: str | None = Depends(oauth2_scheme),
+    x_api_key: str | None = Header(default=None, alias="X-API-Key"),
     db: Session = Depends(get_db)
 ):
     credentials_exception = HTTPException(
@@ -102,21 +120,31 @@ def get_current_user(
         headers={"WWW-Authenticate": "Bearer"},
     )
 
-    try:
-        payload = verify_access_token(token)
-        email = payload.get("sub")
+    user = None
 
-        if email is None:
+    if token:
+        try:
+            payload = verify_access_token(token)
+            email = payload.get("sub")
+
+            if email is None:
+                raise credentials_exception
+
+            user = (
+                db.query(User)
+                .filter(User.email == email)
+                .first()
+            )
+        except JWTError:
             raise credentials_exception
-
-    except JWTError:
-        raise credentials_exception
-
-    user = (
-        db.query(User)
-        .filter(User.email == email)
-        .first()
-    )
+    elif x_api_key:
+        api_key = (
+            db.query(APIKey)
+            .filter(APIKey.key_hash == hash_api_key(x_api_key))
+            .first()
+        )
+        if api_key:
+            user = api_key.owner
 
     if user is None:
         raise credentials_exception

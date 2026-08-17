@@ -2,19 +2,15 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.database.dependencies import get_db
-
 from app.models.user import User
-from app.services.auth_service import get_current_active_user
-
-from app.schemas.alert_schema import (
-    AlertResponse
-)
-
+from app.schemas.alert_schema import AlertResponse
 from app.services.alert_service import (
     get_all_alerts,
     get_alert_by_id,
     get_alerts_by_batch
 )
+from app.services.auth_service import get_current_active_user
+
 
 router = APIRouter(
     prefix="/alerts",
@@ -23,10 +19,10 @@ router = APIRouter(
 
 
 @router.get(
-    "/",
+    "/log",
     response_model=list[AlertResponse]
 )
-def read_all_alerts(
+def read_alert_log(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user)
 ):
@@ -51,7 +47,6 @@ def read_alert(
         current_user=current_user
     )
 
-
 @router.get(
     "/batch/{batch_id}",
     response_model=list[AlertResponse]
@@ -66,3 +61,5 @@ def read_batch_alerts(
         batch_id=batch_id,
         current_user=current_user
     )
+
+

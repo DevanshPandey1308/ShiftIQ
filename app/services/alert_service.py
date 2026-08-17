@@ -103,9 +103,11 @@ def get_all_alerts(
         .filter(
             Dataset.owner_id == current_user.id
         )
+        .order_by(
+            Alert.created_at.desc()
+        )
         .all()
     )
-
 
 def get_alert_by_id(
     db: Session,

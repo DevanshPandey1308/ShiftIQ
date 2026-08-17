@@ -5,11 +5,13 @@ from sqlalchemy.orm import Session
 from app.database.dependencies import get_db
 from app.schemas.auth_schema import (
     Token,
+    APIKeyResponse,
     UserRegister,
     UserResponse,
 )
 from app.services.auth_service import (
     authenticate_user,
+    create_api_key,
     get_current_active_user,
     register_user,
 )
@@ -47,6 +49,23 @@ def login(
         db,
         form_data
     )
+
+
+@router.post(
+    "/api-key",
+    response_model=APIKeyResponse,
+    status_code=201
+)
+def generate_api_key(
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_active_user)
+):
+    return {
+        "api_key": create_api_key(
+            db=db,
+            current_user=current_user
+        )
+    }
 
 
 @router.get(

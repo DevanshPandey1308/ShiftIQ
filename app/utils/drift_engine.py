@@ -1,4 +1,5 @@
 import pandas as pd
+from app.utils.tabular import read_tabular_file
 
 from app.utils.drift_metrics import (
     calculate_psi,
@@ -14,7 +15,7 @@ from app.utils.missing_value_drift import (
 
 
 def load_dataset(file_path: str) -> pd.DataFrame:
-    return pd.read_csv(file_path)
+    return read_tabular_file(file_path)
 
 
 def validate_schema(

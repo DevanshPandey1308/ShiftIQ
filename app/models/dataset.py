@@ -5,7 +5,8 @@ from sqlalchemy import (
     Integer,
     String,
     ForeignKey,
-    DateTime
+    DateTime,
+    JSON
 )
 from sqlalchemy.orm import relationship
 
@@ -63,6 +64,11 @@ class Dataset(Base):
         nullable=True
     )
 
+    profile_data = Column(
+        JSON,
+        nullable=True
+    )
+
     created_at = Column(
         DateTime,
         default=datetime.utcnow
@@ -81,6 +87,13 @@ class Dataset(Base):
 
     batches = relationship(
         "Batch",
+        foreign_keys="Batch.dataset_id",
         back_populates="dataset",
         cascade="all, delete-orphan"
+    )
+
+    baseline_for_batches = relationship(
+        "Batch",
+        foreign_keys="Batch.baseline_dataset_id",
+        back_populates="baseline_dataset"
     )

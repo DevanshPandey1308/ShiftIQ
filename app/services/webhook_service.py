@@ -1,21 +1,23 @@
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from app.models.user import User
 from app.models.webhook import Webhook
 from app.schemas.webhook_schema import (
     WebhookCreate,
-    WebhookUpdate
 )
 
 
 def create_webhook(
     db: Session,
-    webhook: WebhookCreate
+    webhook: WebhookCreate,
+    current_user: User
 ):
     new_webhook = Webhook(
+        owner_id=current_user.id,
         name=webhook.name,
         url=str(webhook.url),
-        enabled=True
+        enabled=webhook.enabled
     )
 
     db.add(new_webhook)
@@ -25,63 +27,58 @@ def create_webhook(
     return new_webhook
 
 
-def get_all_webhooks(db: Session):
-    return db.query(Webhook).all()
+def get_all_webhooks(
+    db: Session,
+    current_user: User
+):
+    return (
+        db.query(Webhook)
+        .filter(
+            Webhook.owner_id == current_user.id
+        )
+        .order_by(
+            Webhook.created_at.desc()
+        )
+        .all()
+    )
 
 
 def get_webhook_by_id(
     db: Session,
-    webhook_id: int
-):
-    webhook = db.query(Webhook).filter(
-        Webhook.id == webhook_id
-    ).first()
-
-    if not webhook:
-        raise HTTPException(
-            status_code=404,
-            detail="Webhook not found."
-        )
-
-    return webhook
-
-
-def update_webhook(
-    db: Session,
     webhook_id: int,
-    webhook_data: WebhookUpdate
+    current_user: User
 ):
-    webhook = db.query(Webhook).filter(
-        Webhook.id == webhook_id
-    ).first()
+    webhook = (
+        db.query(Webhook)
+        .filter(
+            Webhook.id == webhook_id,
+            Webhook.owner_id == current_user.id
+        )
+        .first()
+    )
 
     if not webhook:
         raise HTTPException(
             status_code=404,
             detail="Webhook not found."
         )
-
-    update_data = webhook_data.model_dump(exclude_unset=True)
-
-    for key, value in update_data.items():
-        if key == "url":
-            value = str(value)
-
-        setattr(webhook, key, value)
-
-    db.commit()
-    db.refresh(webhook)
 
     return webhook
 
 
 def delete_webhook(
     db: Session,
-    webhook_id: int
+    webhook_id: int,
+    current_user: User
 ):
-    webhook = db.query(Webhook).filter(
-        Webhook.id == webhook_id
-    ).first()
+    webhook = (
+        db.query(Webhook)
+        .filter(
+            Webhook.id == webhook_id,
+            Webhook.owner_id == current_user.id
+        )
+        .first()
+    )
 
     if not webhook:
         raise HTTPException(

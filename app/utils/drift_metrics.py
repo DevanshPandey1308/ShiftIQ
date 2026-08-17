@@ -21,8 +21,14 @@ def calculate_psi(
     for column in numeric_columns:
 
         baseline = baseline_df[column].dropna()
-
         batch = batch_df[column].dropna()
+
+        if baseline.empty or batch.empty:
+            psi_results[column] = {
+                "psi": 0.0,
+                "status": "No Drift"
+            }
+            continue
 
         baseline_hist, bin_edges = np.histogram(
             baseline,
@@ -89,9 +95,20 @@ def calculate_ks_test(
 
     for column in numeric_columns:
 
+        baseline = baseline_df[column].dropna()
+        batch = batch_df[column].dropna()
+
+        if baseline.empty or batch.empty:
+            ks_results[column] = {
+                "ks_statistic": 0.0,
+                "p_value": 1.0,
+                "drift_detected": False
+            }
+            continue
+
         statistic, p_value = ks_2samp(
-            baseline_df[column].dropna(),
-            batch_df[column].dropna()
+            baseline,
+            batch
         )
 
         ks_results[column] = {
@@ -113,11 +130,12 @@ def calculate_chi_square(
     for column in categorical_columns:
 
         baseline_counts = baseline_df[column].value_counts()
-
         batch_counts = batch_df[column].value_counts()
 
         categories = sorted(
-            set(baseline_counts.index).union(batch_counts.index)
+            set(baseline_counts.index).union(
+                batch_counts.index
+            )
         )
 
         baseline_freq = [
@@ -135,15 +153,31 @@ def calculate_chi_square(
             batch_freq
         ])
 
-        chi2, p_value, _, _ = chi2_contingency(
-            contingency_table
-        )
+        if contingency_table.shape[1] < 2:
+            chi_results[column] = {
+                "chi_square": 0.0,
+                "p_value": 1.0,
+                "drift_detected": False
+            }
+            continue
 
-        chi_results[column] = {
-            "chi_square": round(float(chi2), 4),
-            "p_value": round(float(p_value), 4),
-            "drift_detected": bool(p_value < 0.05)
-        }
+        try:
+            chi2, p_value, _, _ = chi2_contingency(
+                contingency_table
+            )
+
+            chi_results[column] = {
+                "chi_square": round(float(chi2), 4),
+                "p_value": round(float(p_value), 4),
+                "drift_detected": bool(p_value < 0.05)
+            }
+
+        except ValueError:
+            chi_results[column] = {
+                "chi_square": 0.0,
+                "p_value": 1.0,
+                "drift_detected": False
+            }
 
     return chi_results
 
@@ -158,8 +192,13 @@ def calculate_js_divergence(
     for column in numeric_columns:
 
         baseline = baseline_df[column].dropna()
-
         batch = batch_df[column].dropna()
+
+        if baseline.empty or batch.empty:
+            js_results[column] = {
+                "js_divergence": 0.0
+            }
+            continue
 
         baseline_hist, bin_edges = np.histogram(
             baseline,
@@ -204,40 +243,187 @@ def calculate_health_score(
     js_results: dict,
     missing_value_drift: dict
 ):
-    total_score = 100
+    method_scores = []
 
-    for result in psi_results.values():
+    # -----------------------------
+    # PSI
+    # Weight: 30%
+    # -----------------------------
+    if psi_results:
 
-        if result["status"] == "Moderate Drift":
-            total_score -= 5
+        psi_penalties = []
 
-        elif result["status"] == "Significant Drift":
-            total_score -= 10
+        for result in psi_results.values():
 
-    for result in ks_results.values():
+            psi = result.get("psi", 0)
 
-        if result["drift_detected"]:
-            total_score -= 5
+            if psi < 0.1:
+                penalty = 0
 
-    for result in chi_square_results.values():
+            elif psi < 0.25:
+                penalty = 50
 
-        if result["drift_detected"]:
-            total_score -= 5
+            elif psi < 0.5:
+                penalty = 75
 
-    for result in js_results.values():
+            else:
+                penalty = 100
 
-        if result["js_divergence"] > 0.2:
-            total_score -= 5
+            psi_penalties.append(penalty)
 
-    for result in missing_value_drift.values():
+        psi_score = 100 - np.mean(
+            psi_penalties
+        )
 
-        if result["status"] == "Minor":
-            total_score -= 2
+        method_scores.append(
+            (psi_score, 0.30)
+        )
 
-        elif result["status"] == "Moderate":
-            total_score -= 5
+    # -----------------------------
+    # KS TEST
+    # Weight: 20%
+    # -----------------------------
+    if ks_results:
 
-        elif result["status"] == "Critical":
-            total_score -= 10
+        drifted = sum(
+            1
+            for result in ks_results.values()
+            if result.get("drift_detected", False)
+        )
 
-    return int(max(total_score, 0))
+        total = len(ks_results)
+
+        ks_score = 100 * (
+            1 - (drifted / total)
+        )
+
+        method_scores.append(
+            (ks_score, 0.20)
+        )
+
+    # -----------------------------
+    # CHI-SQUARE
+    # Weight: 15%
+    # -----------------------------
+    if chi_square_results:
+
+        drifted = sum(
+            1
+            for result in chi_square_results.values()
+            if result.get("drift_detected", False)
+        )
+
+        total = len(chi_square_results)
+
+        chi_score = 100 * (
+            1 - (drifted / total)
+        )
+
+        method_scores.append(
+            (chi_score, 0.15)
+        )
+
+    # -----------------------------
+    # JS DIVERGENCE
+    # Weight: 20%
+    # -----------------------------
+    if js_results:
+
+        js_penalties = []
+
+        for result in js_results.values():
+
+            js = result.get(
+                "js_divergence",
+                0
+            )
+
+            if js < 0.1:
+                penalty = 0
+
+            elif js < 0.2:
+                penalty = 40
+
+            elif js < 0.3:
+                penalty = 70
+
+            else:
+                penalty = 100
+
+            js_penalties.append(penalty)
+
+        js_score = 100 - np.mean(
+            js_penalties
+        )
+
+        method_scores.append(
+            (js_score, 0.20)
+        )
+
+    # -----------------------------
+    # MISSING VALUE DRIFT
+    # Weight: 15%
+    # -----------------------------
+    if missing_value_drift:
+
+        missing_penalties = []
+
+        for result in missing_value_drift.values():
+
+            status = result.get(
+                "status",
+                "None"
+            )
+
+            if status == "None":
+                penalty = 0
+
+            elif status == "Minor":
+                penalty = 25
+
+            elif status == "Moderate":
+                penalty = 60
+
+            elif status == "Critical":
+                penalty = 100
+
+            else:
+                penalty = 0
+
+            missing_penalties.append(
+                penalty
+            )
+
+        missing_score = 100 - np.mean(
+            missing_penalties
+        )
+
+        method_scores.append(
+            (missing_score, 0.15)
+        )
+
+    # -----------------------------
+    # FINAL WEIGHTED SCORE
+    # -----------------------------
+    if not method_scores:
+        return 100.0
+
+    total_weight = sum(
+        weight
+        for _, weight in method_scores
+    )
+
+    health_score = sum(
+        score * weight
+        for score, weight in method_scores
+    ) / total_weight
+
+    health_score = max(
+        0,
+        min(100, health_score)
+    )
+
+    return round(
+        float(health_score),
+        2
+    )

@@ -1,12 +1,12 @@
 from datetime import datetime
 
 from sqlalchemy import (
+    Boolean,
     Column,
+    DateTime,
+    ForeignKey,
     Integer,
     String,
-    Boolean,
-    DateTime,
-    ForeignKey
 )
 
 from sqlalchemy.orm import relationship

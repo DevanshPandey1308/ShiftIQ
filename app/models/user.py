@@ -59,3 +59,15 @@ class User(Base):
         "Dataset",
         back_populates="owner"
     )
+
+    webhooks = relationship(
+    "Webhook",
+    back_populates="owner",
+    cascade="all, delete-orphan"
+    )
+
+    api_keys = relationship(
+        "APIKey",
+        back_populates="owner",
+        cascade="all, delete-orphan"
+    )

@@ -4,18 +4,25 @@ from sqlalchemy.orm import Session
 
 from app.models.webhook import Webhook
 
+
 def send_webhook_notifications(
     db: Session,
-    payload: dict
+    payload: dict,
+    owner_id: int
 ):
     """
-    Send the payload to all enabled webhooks.
-    A failed webhook should never stop dataset processing.
+    Send the payload only to enabled webhooks
+    belonging to the owner of the processed dataset.
+
+    A failed webhook must never stop dataset processing.
     """
 
     webhooks = (
         db.query(Webhook)
-        .filter(Webhook.enabled == True)
+        .filter(
+            Webhook.owner_id == owner_id,
+            Webhook.enabled.is_(True)
+        )
         .all()
     )
 

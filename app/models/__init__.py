@@ -6,3 +6,5 @@ from .drift_report import DriftReport
 from .alert import Alert
 from .ai_insight import AIInsight
 from .webhook import Webhook
+from .api_key import APIKey
+from .processing_job import ProcessingJob

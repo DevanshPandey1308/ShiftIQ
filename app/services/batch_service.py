@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.models.batch import Batch
 from app.models.dataset import Dataset
 from app.models.user import User
+from app.models.processing_job import ProcessingJob
 
 from app.schemas.batch_schema import (
     BatchCreate,
@@ -12,6 +13,10 @@ from app.schemas.batch_schema import (
 
 from app.services.processing_service import process_dataset
 from app.database.database import SessionLocal
+from app.services.baseline_service import _get_baseline, validate_batch_schema
+from app.tasks.dataset_tasks import process_blueprint_batch_task
+from app.utils.file_handler import save_uploaded_file
+from fastapi import UploadFile
 
 
 def create_batch(
@@ -72,6 +77,79 @@ def get_all_batches(
         )
         .all()
     )
+
+
+def upload_batch(
+    db: Session,
+    baseline_id: int,
+    name: str,
+    file: UploadFile,
+    current_user: User
+) -> dict:
+    baseline = _get_baseline(db, baseline_id, current_user)
+    metadata = validate_batch_schema(baseline, file)
+    file_path = save_uploaded_file(file)
+
+    dataset = Dataset(
+        name=name,
+        file_path=file_path,
+        owner_id=current_user.id,
+        model_id=baseline.model_id,
+        dataset_type="BATCH",
+        row_count=metadata["row_count"],
+        column_count=metadata["column_count"]
+    )
+    db.add(dataset)
+    db.flush()
+
+    batch = Batch(
+        dataset_id=dataset.id,
+        baseline_dataset_id=baseline.id,
+        status="pending"
+    )
+    db.add(batch)
+    db.flush()
+
+    job = ProcessingJob(batch_id=batch.id, status="pending")
+    db.add(job)
+    db.commit()
+    db.refresh(batch)
+    db.refresh(job)
+
+    try:
+        task = process_blueprint_batch_task.delay(batch.id, job.id)
+        job.celery_task_id = task.id
+        db.commit()
+    except Exception as exc:
+        job.status = "failed"
+        job.error_message = "Unable to queue batch processing task."
+        batch.status = "failed"
+        db.commit()
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to queue batch processing task."
+        ) from exc
+
+    return {"batch_id": batch.id, "job_id": job.id, "status": job.status}
+
+
+def get_batch_status(
+    db: Session,
+    batch_id: int,
+    current_user: User
+) -> dict:
+    batch = get_batch_by_id(db, batch_id, current_user)
+    job = batch.processing_job
+    return {
+        "batch_id": batch.id,
+        "job_id": job.id if job else None,
+        "status": batch.status,
+        "job_status": job.status if job else None,
+        "created_at": batch.created_at,
+        "processing_started_at": batch.processing_started_at,
+        "processing_completed_at": batch.processing_completed_at,
+        "error_message": job.error_message if job else None
+    }
 
 
 def get_batch_by_id(

@@ -29,6 +29,12 @@ class Batch(Base):
         nullable=False
     )
 
+    baseline_dataset_id = Column(
+        Integer,
+        ForeignKey("datasets.id"),
+        nullable=True
+    )
+
     status = Column(
         String,
         default="Pending"
@@ -56,7 +62,14 @@ class Batch(Base):
 
     dataset = relationship(
         "Dataset",
+        foreign_keys=[dataset_id],
         back_populates="batches"
+    )
+
+    baseline_dataset = relationship(
+        "Dataset",
+        foreign_keys=[baseline_dataset_id],
+        back_populates="baseline_for_batches"
     )
 
     drift_report = relationship(
@@ -73,4 +86,11 @@ class Batch(Base):
     ai_insights = relationship(
         "AIInsight",
         back_populates="batch"
+    )
+
+    processing_job = relationship(
+        "ProcessingJob",
+        back_populates="batch",
+        uselist=False,
+        cascade="all, delete-orphan"
     )

@@ -9,6 +9,8 @@ def generate_dataset_profile(df: pd.DataFrame):
         "column_names": list(df.columns),
         "column_types": df.dtypes.astype(str).to_dict(),
         "missing_values": df.isnull().sum().to_dict(),
+        "missing_value_rates": (df.isnull().mean() * 100).round(4).to_dict(),
+        "cardinality": df.nunique(dropna=True).to_dict(),
         "duplicate_rows": int(df.duplicated().sum())
     }
 

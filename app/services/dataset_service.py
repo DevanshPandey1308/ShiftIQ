@@ -248,17 +248,6 @@ def register_baseline_dataset(
             detail="You are not authorized to upload a baseline dataset for this model."
         )
     
-    existing_baseline = db.query(Dataset).filter(
-        Dataset.model_id == model_id,
-        Dataset.dataset_type == "BASELINE"
-    ).first()
-
-    if existing_baseline:
-        raise HTTPException(
-            status_code=400,
-            detail="Baseline dataset already exists for this ML Model."
-        )
-
     metadata = extract_csv_metadata(file)
 
     file.file.seek(0)
