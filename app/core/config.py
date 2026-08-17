@@ -15,6 +15,12 @@ class Settings(BaseSettings):
     S3_BUCKET: str | None = None
     S3_REGION: str = "us-east-1"
     S3_SECURE: bool = False
+    CELERY_BROKER_URL: str = "redis://localhost:6379/0"
+    CELERY_RESULT_BACKEND: str = "redis://localhost:6379/0"
+    AUTO_CHECKS_ENABLED: bool = False
+    AUTO_CHECKS_CRON_MINUTE: str = "0"
+    AUTO_CHECKS_CRON_HOUR: str = "2"
+    AUTO_CHECKS_CRON_DAY_OF_WEEK: str = "*"
 
     model_config = SettingsConfigDict(
         env_file=".env",

@@ -123,6 +123,9 @@ def upload_batch(
     dataset.file_path = file_path
 
     job = ProcessingJob(batch_id=batch.id, status="pending")
+    # Beat only dispatches jobs with no claim. This reserves the manual queue
+    # operation without changing the task's status lifecycle.
+    job.celery_task_id = "manual-dispatch"
     db.add(job)
     db.commit()
     db.refresh(batch)
