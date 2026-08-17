@@ -1,4 +1,4 @@
-from fastapi import HTTPException, UploadFile
+from fastapi import HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.models.dataset import Dataset
@@ -75,6 +75,11 @@ def get_baseline(db: Session, baseline_id: int, current_user: User) -> Dataset:
 
 def delete_baseline(db: Session, baseline_id: int, current_user: User) -> dict:
     baseline = _get_baseline(db, baseline_id, current_user)
+    if baseline.baseline_for_batches:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot delete a baseline that is referenced by batches."
+        )
     db.delete(baseline)
     db.commit()
     return {"message": "Baseline deleted successfully."}

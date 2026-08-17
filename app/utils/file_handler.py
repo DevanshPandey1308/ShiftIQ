@@ -1,6 +1,7 @@
 import os
 import shutil
 import uuid
+from pathlib import Path
 
 from fastapi import UploadFile
 
@@ -19,7 +20,10 @@ def save_uploaded_file(file: UploadFile) -> str:
     validate_tabular_file(file)
     os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
-    unique_filename = f"{uuid.uuid4().hex}_{file.filename}"
+    # UploadFile.filename is supplied by the client.  Retain only its basename
+    # so a crafted filename cannot influence the storage path.
+    filename = Path(file.filename or "dataset").name
+    unique_filename = f"{uuid.uuid4().hex}_{filename}"
     file_path = os.path.join(UPLOAD_FOLDER, unique_filename)
 
     file.file.seek(0)

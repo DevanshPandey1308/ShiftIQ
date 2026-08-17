@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 
 import { datasetService } from "@/services/datasetService";
+import { baselineService } from "@/services/baselineService";
 import { modelService } from "@/services/modelService";
 
 import type { Dataset } from "@/types/dataset";
@@ -30,9 +31,6 @@ export default function Datasets() {
   const [name, setName] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [modelId, setModelId] = useState("");
-  const [datasetType, setDatasetType] = useState<
-    "BASELINE" | "BATCH"
-  >("BASELINE");
 
   const loadData = async () => {
     try {
@@ -62,7 +60,6 @@ export default function Datasets() {
     setName("");
     setFile(null);
     setModelId("");
-    setDatasetType("BASELINE");
   };
 
   const handleUpload = async (
@@ -80,37 +77,18 @@ export default function Datasets() {
       return;
     }
 
-    if (!modelId) {
-      setError("Please select an ML model.");
-      return;
-    }
-
     try {
       setUploading(true);
       setError(null);
       setSuccess(null);
 
-      const selectedModelId = Number(modelId);
-
-      if (datasetType === "BASELINE") {
-        await datasetService.uploadBaseline(
-          selectedModelId,
-          name.trim(),
-          file
-        );
-      } else {
-        await datasetService.uploadBatch(
-          selectedModelId,
-          name.trim(),
-          file
-        );
-      }
-
-      setSuccess(
-        datasetType === "BASELINE"
-          ? "Baseline dataset uploaded successfully."
-          : "Batch dataset uploaded successfully."
+      await baselineService.uploadBaseline(
+        name.trim(),
+        file,
+        modelId ? Number(modelId) : undefined
       );
+
+      setSuccess("Baseline uploaded successfully. You can now upload batches from the Batches page.");
 
       resetForm();
       setShowUpload(false);
@@ -373,7 +351,7 @@ export default function Datasets() {
                   </h2>
 
                   <p className="mt-1 text-sm text-slate-500">
-                    Add a baseline or incoming batch dataset.
+                    Add a reference baseline for future batch processing.
                   </p>
                 </div>
 
@@ -414,7 +392,7 @@ export default function Datasets() {
 
               <div>
                 <label className="mb-2 block text-sm font-medium text-slate-700">
-                  ML Model *
+                  ML Model (optional)
                 </label>
 
                 <select
@@ -437,38 +415,6 @@ export default function Datasets() {
                     </option>
                   ))}
                 </select>
-              </div>
-
-              <div>
-                <label className="mb-2 block text-sm font-medium text-slate-700">
-                  Dataset Type *
-                </label>
-
-                <select
-                  value={datasetType}
-                  onChange={(event) =>
-                    setDatasetType(
-                      event.target.value as
-                        | "BASELINE"
-                        | "BATCH"
-                    )
-                  }
-                  className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                >
-                  <option value="BASELINE">
-                    Baseline
-                  </option>
-
-                  <option value="BATCH">
-                    Batch
-                  </option>
-                </select>
-
-                <p className="mt-2 text-xs text-slate-500">
-                  A baseline establishes the reference
-                  distribution. Batches are compared against
-                  that baseline.
-                </p>
               </div>
 
               <div>

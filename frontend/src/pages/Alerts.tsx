@@ -73,9 +73,11 @@ export default function Alerts() {
             </p>
           </div>
 
-          <span className="rounded-full bg-slate-100 px-3 py-1 text-sm font-medium text-slate-700">
-            {alerts.length} alert{alerts.length !== 1 ? "s" : ""}
-          </span>
+          {!error && (
+            <span className="rounded-full bg-slate-100 px-3 py-1 text-sm font-medium text-slate-700">
+              {alerts.length} alert{alerts.length !== 1 ? "s" : ""}
+            </span>
+          )}
 
           <button
             type="button"

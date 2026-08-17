@@ -48,7 +48,8 @@ def read_batch_status(
     return get_batch_status(db, batch_id, current_user)
 
 
-@router.post("/", response_model=BatchResponse)
+@router.post("", response_model=BatchResponse)
+@router.post("/", response_model=BatchResponse, include_in_schema=False)
 def register_batch(
     batch: BatchCreate,
     db: Session = Depends(get_db),
@@ -61,7 +62,8 @@ def register_batch(
     )
 
 
-@router.get("/", response_model=list[BatchResponse])
+@router.get("", response_model=list[BatchResponse])
+@router.get("/", response_model=list[BatchResponse], include_in_schema=False)
 def read_all_batches(
     baseline_id: int | None = Query(default=None),
     db: Session = Depends(get_db),

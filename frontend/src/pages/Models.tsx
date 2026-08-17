@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 
 import { modelService } from "@/services/modelService";
+import { baselineService } from "@/services/baselineService";
 import type {
   MLModel,
   MLModelCreate,
@@ -189,15 +190,15 @@ const [baselineSuccess, setBaselineSuccess] =
   }
 
   if (!baselineFile) {
-    setBaselineError("Please select a CSV file.");
+    setBaselineError("Please select a CSV or Excel file.");
     return;
   }
 
   const fileName = baselineFile.name.toLowerCase();
 
-  if (!fileName.endsWith(".csv")) {
+  if (!/\.(csv|xlsx|xls)$/.test(fileName)) {
     setBaselineError(
-      "Please upload a CSV file."
+      "Please upload a CSV, XLSX, or XLS file."
     );
     return;
   }
@@ -207,10 +208,10 @@ const [baselineSuccess, setBaselineSuccess] =
     setBaselineError(null);
     setBaselineSuccess(null);
 
-    await modelService.uploadBaseline(
-      selectedModel.id,
+    await baselineService.uploadBaseline(
       baselineName.trim(),
-      baselineFile
+      baselineFile,
+      selectedModel.id
     );
 
     setBaselineSuccess(
@@ -806,13 +807,13 @@ const closeBaselineModal = () => {
                   htmlFor="baseline-file"
                   className="mb-2 block text-sm font-medium text-slate-700"
                 >
-                  CSV File *
+                  CSV or Excel File *
                 </label>
 
                 <input
                   id="baseline-file"
                   type="file"
-                  accept=".csv,text/csv"
+                  accept=".csv,.xlsx,.xls"
                   onChange={(event) =>
                     setBaselineFile(
                       event.target.files?.[0] || null

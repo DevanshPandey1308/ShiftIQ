@@ -98,8 +98,8 @@ def get_all_alerts(
 ):
     return (
         db.query(Alert)
-        .join(Batch)
-        .join(Dataset)
+        .join(Batch, Alert.batch_id == Batch.id)
+        .join(Dataset, Batch.dataset_id == Dataset.id)
         .filter(
             Dataset.owner_id == current_user.id
         )

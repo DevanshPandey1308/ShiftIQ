@@ -109,8 +109,8 @@ def get_all_drift_reports(
 ):
     return (
         db.query(DriftReport)
-        .join(Batch)
-        .join(Dataset)
+        .join(Batch, DriftReport.batch_id == Batch.id)
+        .join(Dataset, Batch.dataset_id == Dataset.id)
         .filter(
             Dataset.owner_id == current_user.id
         )

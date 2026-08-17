@@ -38,12 +38,15 @@ def process_blueprint_batch_task(batch_id: int, job_id: int):
         job.status = "processing"
         job.started_at = datetime.utcnow()
         batch.status = "processing"
+        batch.processing_started_at = job.started_at
         db.commit()
 
         process_dataset(db=db, batch_id=batch_id)
 
         job.status = "completed"
         job.completed_at = datetime.utcnow()
+        batch.status = "completed"
+        batch.processing_completed_at = job.completed_at
         db.commit()
     except Exception as exc:
         db.rollback()
@@ -55,6 +58,7 @@ def process_blueprint_batch_task(batch_id: int, job_id: int):
             job.completed_at = datetime.utcnow()
         if batch:
             batch.status = "failed"
+            batch.processing_completed_at = datetime.utcnow()
         db.commit()
         raise
     finally:

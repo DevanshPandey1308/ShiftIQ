@@ -71,7 +71,7 @@ def get_all_batches(
 ):
     return (
         db.query(Batch)
-        .join(Dataset)
+        .join(Dataset, Batch.dataset_id == Dataset.id)
         .filter(
             Dataset.owner_id == current_user.id
         )
@@ -143,7 +143,9 @@ def get_batch_status(
     return {
         "batch_id": batch.id,
         "job_id": job.id if job else None,
-        "status": batch.status,
+        # The blueprint upload workflow uses lower-case lifecycle states.  Old
+        # endpoints may still expose their legacy title-cased values directly.
+        "status": (job.status if job else batch.status).lower(),
         "job_status": job.status if job else None,
         "created_at": batch.created_at,
         "processing_started_at": batch.processing_started_at,
