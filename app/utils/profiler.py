@@ -1,5 +1,7 @@
 import pandas as pd
 
+from app.utils.tabular import json_safe
+
 
 def generate_dataset_profile(df: pd.DataFrame):
 
@@ -14,7 +16,7 @@ def generate_dataset_profile(df: pd.DataFrame):
         "duplicate_rows": int(df.duplicated().sum())
     }
 
-    return profile
+    return json_safe(profile)
 
 def get_numeric_statistics(df: pd.DataFrame):
 
@@ -31,7 +33,7 @@ def get_numeric_statistics(df: pd.DataFrame):
             "std_dev": float(numeric_df[column].std())
         }
 
-    return stats
+    return json_safe(stats)
 
 def get_categorical_statistics(df: pd.DataFrame):
 
@@ -50,4 +52,4 @@ def get_categorical_statistics(df: pd.DataFrame):
             "missing_values": int(categorical_df[column].isnull().sum())
         }
 
-    return stats
+    return json_safe(stats)

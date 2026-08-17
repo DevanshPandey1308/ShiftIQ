@@ -11,6 +11,22 @@ from scipy.spatial.distance import (
 )
 
 
+def _finite_numeric_values(series: pd.Series) -> np.ndarray:
+    """Return numeric observations that are safe for statistical comparisons."""
+    values = pd.to_numeric(series, errors="coerce").to_numpy(dtype=float, na_value=np.nan)
+    return values[np.isfinite(values)]
+
+
+def _shared_histogram_edges(baseline: np.ndarray, batch: np.ndarray) -> np.ndarray:
+    """Build bins that cover both samples, including large distribution shifts."""
+    lower = min(float(baseline.min()), float(batch.min()))
+    upper = max(float(baseline.max()), float(batch.max()))
+    if lower == upper:
+        lower -= 0.5
+        upper += 0.5
+    return np.linspace(lower, upper, 11)
+
+
 def calculate_psi(
     baseline_df: pd.DataFrame,
     batch_df: pd.DataFrame,
@@ -20,20 +36,18 @@ def calculate_psi(
 
     for column in numeric_columns:
 
-        baseline = baseline_df[column].dropna()
-        batch = batch_df[column].dropna()
+        baseline = _finite_numeric_values(baseline_df[column])
+        batch = _finite_numeric_values(batch_df[column])
 
-        if baseline.empty or batch.empty:
+        if baseline.size == 0 or batch.size == 0:
             psi_results[column] = {
                 "psi": 0.0,
                 "status": "No Drift"
             }
             continue
 
-        baseline_hist, bin_edges = np.histogram(
-            baseline,
-            bins=10
-        )
+        bin_edges = _shared_histogram_edges(baseline, batch)
+        baseline_hist, _ = np.histogram(baseline, bins=bin_edges)
 
         batch_hist, _ = np.histogram(
             batch,
@@ -95,10 +109,10 @@ def calculate_ks_test(
 
     for column in numeric_columns:
 
-        baseline = baseline_df[column].dropna()
-        batch = batch_df[column].dropna()
+        baseline = _finite_numeric_values(baseline_df[column])
+        batch = _finite_numeric_values(batch_df[column])
 
-        if baseline.empty or batch.empty:
+        if baseline.size == 0 or batch.size == 0:
             ks_results[column] = {
                 "ks_statistic": 0.0,
                 "p_value": 1.0,
@@ -191,20 +205,17 @@ def calculate_js_divergence(
 
     for column in numeric_columns:
 
-        baseline = baseline_df[column].dropna()
-        batch = batch_df[column].dropna()
+        baseline = _finite_numeric_values(baseline_df[column])
+        batch = _finite_numeric_values(batch_df[column])
 
-        if baseline.empty or batch.empty:
+        if baseline.size == 0 or batch.size == 0:
             js_results[column] = {
                 "js_divergence": 0.0
             }
             continue
 
-        baseline_hist, bin_edges = np.histogram(
-            baseline,
-            bins=10,
-            density=True
-        )
+        bin_edges = _shared_histogram_edges(baseline, batch)
+        baseline_hist, _ = np.histogram(baseline, bins=bin_edges)
 
         batch_hist, _ = np.histogram(
             batch,

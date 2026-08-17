@@ -12,6 +12,7 @@ from app.models.drift_report import DriftReport
 from app.models.user import User
 
 from app.utils.feature_ranking import rank_features
+from app.utils.tabular import json_safe
 
 def _get_authorized_batch(
     db: Session,
@@ -89,11 +90,11 @@ def create_drift_report(
 ):
     report = DriftReport(
         batch_id=batch_id,
-        psi_results=psi_results,
-        ks_results=ks_results,
-        chi_square_results=chi_square_results,
-        js_results=js_results,
-        missing_value_drift=missing_value_drift,
+        psi_results=json_safe(psi_results),
+        ks_results=json_safe(ks_results),
+        chi_square_results=json_safe(chi_square_results),
+        js_results=json_safe(js_results),
+        missing_value_drift=json_safe(missing_value_drift),
         health_score=health_score
     )
 
@@ -412,18 +413,19 @@ def export_drift_report_json(
     report_data = {
         "id": report.id,
         "batch_id": report.batch_id,
-        "psi_results": report.psi_results,
-        "ks_results": report.ks_results,
-        "chi_square_results": report.chi_square_results,
-        "js_results": report.js_results,
-        "missing_value_drift": report.missing_value_drift,
+        "psi_results": json_safe(report.psi_results),
+        "ks_results": json_safe(report.ks_results),
+        "chi_square_results": json_safe(report.chi_square_results),
+        "js_results": json_safe(report.js_results),
+        "missing_value_drift": json_safe(report.missing_value_drift),
         "health_score": report.health_score,
         "created_at": report.created_at.isoformat()
     }
 
     json_content = json.dumps(
         report_data,
-        indent=4
+        indent=4,
+        allow_nan=False,
     )
 
     return Response(
@@ -472,15 +474,18 @@ def export_drift_report_csv(
         "JS Divergence"
     ])
 
-    features = report.psi_results.keys()
+    psi_results = json_safe(report.psi_results or {})
+    ks_results = json_safe(report.ks_results or {})
+    js_results = json_safe(report.js_results or {})
+    features = psi_results.keys()
 
     for feature in features:
 
-        psi = report.psi_results.get(feature, {})
+        psi = psi_results.get(feature, {})
 
-        ks = report.ks_results.get(feature, {})
+        ks = ks_results.get(feature, {})
 
-        js = report.js_results.get(feature, {})
+        js = js_results.get(feature, {})
 
         writer.writerow([
             feature,
