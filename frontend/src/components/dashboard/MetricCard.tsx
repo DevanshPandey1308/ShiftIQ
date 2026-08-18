@@ -10,6 +10,7 @@ interface MetricCardProps {
   value: string | number;
   description: string;
   icon: LucideIcon;
+  tone?: "primary" | "blue" | "amber" | "red";
 }
 
 export default function MetricCard({
@@ -17,27 +18,34 @@ export default function MetricCard({
   value,
   description,
   icon: Icon,
+  tone = "primary",
 }: MetricCardProps) {
+  const tones = {
+    primary: "bg-primary/10 text-primary ring-primary/10",
+    blue: "bg-sky-500/10 text-sky-600 ring-sky-500/10 dark:text-sky-400",
+    amber: "bg-amber-500/10 text-amber-600 ring-amber-500/10 dark:text-amber-400",
+    red: "bg-rose-500/10 text-rose-600 ring-rose-500/10 dark:text-rose-400",
+  };
   return (
-    <Card className="min-h-36 transition-shadow hover:shadow-md">
-      <CardContent className="flex h-full items-center justify-between p-6">
+    <Card className="min-h-40 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+      <CardContent className="flex h-full items-center gap-4 p-5 sm:p-6">
+        <div className={`flex size-12 shrink-0 items-center justify-center rounded-2xl ring-1 ${tones[tone]}`}>
+          <Icon className="size-5" />
+        </div>
         <div>
-          <p className="text-sm font-medium text-muted-foreground">
+          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
             {title}
           </p>
 
-          <p className="mt-2 text-3xl font-semibold tracking-tight text-foreground">
+          <p className="mt-1.5 text-3xl font-bold tracking-tight text-foreground sm:text-[2rem]">
             {value}
           </p>
 
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1.5 text-sm text-muted-foreground">
             {description}
           </p>
         </div>
 
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10">
-          <Icon className="h-5 w-5 text-primary" />
-        </div>
       </CardContent>
     </Card>
   );

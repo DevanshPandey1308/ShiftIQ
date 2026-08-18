@@ -26,6 +26,7 @@ export default function MetricsGrid({
         value={modelCount ?? "—"}
         description="Registered ML models"
         icon={BrainCircuit}
+        tone="primary"
       />
 
       <MetricCard
@@ -33,6 +34,7 @@ export default function MetricsGrid({
         value={activeBatchCount ?? "—"}
         description="Queued or processing"
         icon={Activity}
+        tone="blue"
       />
 
       <MetricCard
@@ -40,6 +42,7 @@ export default function MetricsGrid({
         value={reportCount ?? "—"}
         description="Completed analyses"
         icon={FileBarChart2}
+        tone="amber"
       />
 
       <MetricCard
@@ -47,6 +50,7 @@ export default function MetricsGrid({
         value={openAlertCount ?? "—"}
         description="Require attention"
         icon={Bell}
+        tone="red"
       />
     </section>
   );
