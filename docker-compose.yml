@@ -130,6 +130,8 @@ services:
       context: .
     command: ["celery", "-A", "app.celery_app:celery_app", "beat", "--loglevel=INFO"]
     environment: *app-environment
+    volumes:
+      - prometheus_multiproc:/tmp/prometheus_multiproc
     depends_on:
       migrate:
         condition: service_completed_successfully
