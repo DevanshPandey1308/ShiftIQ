@@ -107,7 +107,8 @@ def prepare_dataset_comparison(
     js_results = calculate_js_divergence(
         baseline_df,
         batch_df,
-        numeric_columns
+        numeric_columns,
+        categorical_columns,
     )
 
     missing_value_drift = calculate_missing_value_drift(

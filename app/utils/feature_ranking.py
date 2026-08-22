@@ -4,7 +4,8 @@ from typing import List
 def get_feature_severity(
     psi: float,
     ks_drift: bool,
-    js: float
+    js: float,
+    chi_square_drift: bool = False,
 ) -> str:
     """
     Determine overall feature severity based on
@@ -21,6 +22,11 @@ def get_feature_severity(
 
     # KS contribution
     if ks_drift:
+        score += 1
+
+    # Chi-Square is the categorical counterpart to the KS test.  A detected
+    # result supplies the same single severity contribution.
+    if chi_square_drift:
         score += 1
 
     # JS contribution
@@ -44,23 +50,31 @@ def get_feature_severity(
 def rank_features(
     psi_results: dict,
     ks_results: dict,
-    js_results: dict
+    js_results: dict,
+    chi_square_results: dict | None = None,
 ) -> List[dict]:
 
     ranking = []
 
-    for feature in psi_results.keys():
+    chi_square_results = chi_square_results or {}
+    features = set(psi_results) | set(ks_results) | set(chi_square_results) | set(js_results)
 
-        psi = psi_results[feature]["psi"]
+    for feature in features:
 
-        ks = ks_results[feature]["drift_detected"]
+        psi = psi_results.get(feature, {}).get("psi", 0.0)
 
-        js = js_results[feature]["js_divergence"]
+        ks = ks_results.get(feature, {}).get("drift_detected", False)
+
+        chi_square = chi_square_results.get(feature, {})
+        chi_square_drift = chi_square.get("drift_detected", False)
+
+        js = js_results.get(feature, {}).get("js_divergence", 0.0)
 
         severity = get_feature_severity(
             psi,
             ks,
-            js
+            js,
+            chi_square_drift,
         )
 
         ranking.append(
@@ -69,6 +83,7 @@ def rank_features(
                 "psi": psi,
                 "ks_drift": ks,
                 "js_divergence": js,
+                "chi_square_drift": chi_square_drift,
                 "severity": severity
             }
         )
@@ -83,7 +98,7 @@ def rank_features(
     ranking.sort(
         key=lambda item: (
             severity_order[item["severity"]],
-            item["psi"]
+            max(item["psi"], item["js_divergence"])
         ),
         reverse=True
     )

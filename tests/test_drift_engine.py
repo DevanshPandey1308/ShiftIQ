@@ -26,6 +26,7 @@ from app.utils.drift_metrics import (
 )
 from app.utils.missing_value_drift import calculate_missing_value_drift
 from app.utils.profiler import get_numeric_statistics
+from app.utils.feature_ranking import rank_features
 
 
 class _Query:
@@ -80,10 +81,14 @@ class DriftEngineTests(unittest.TestCase):
 
     def test_categorical_and_missing_value_drift_are_calculated(self):
         chi_square = calculate_chi_square(self.baseline, self.batch, ["country"])
+        js = calculate_js_divergence(self.baseline, self.batch, [], ["country"])
         missing = calculate_missing_value_drift(self.baseline, self.batch)
 
         self.assertIn("country", chi_square)
         self.assertIn("drift_detected", chi_square["country"])
+        self.assertIn("country", js)
+        self.assertTrue(math.isfinite(js["country"]["js_divergence"]))
+        self.assertGreater(js["country"]["js_divergence"], 0)
         self.assertEqual(missing["country"]["difference_percent"], 20.0)
         self.assertEqual(missing["country"]["status"], "Moderate")
 
@@ -95,6 +100,35 @@ class DriftEngineTests(unittest.TestCase):
         self.assertEqual(calculate_ks_test(baseline, batch, ["amount"])["amount"]["p_value"], 1.0)
         self.assertEqual(calculate_js_divergence(baseline, batch, ["amount"])["amount"]["js_divergence"], 0.0)
         self.assertEqual(get_numeric_statistics(baseline)["amount"]["mean"], None)
+
+    def test_js_uses_normalized_numeric_probability_vectors(self):
+        baseline = pd.DataFrame({"amount": [0.0] * 9 + [1.0]})
+        batch = pd.DataFrame({"amount": [0.0, 1.0]})
+        captured = {}
+
+        from unittest.mock import patch
+        with patch("app.utils.drift_metrics.jensenshannon", side_effect=lambda left, right: captured.update(left=left, right=right) or 0.0):
+            calculate_js_divergence(baseline, batch, ["amount"])
+
+        self.assertAlmostEqual(float(captured["left"].sum()), 1.0)
+        self.assertAlmostEqual(float(captured["right"].sum()), 1.0)
+
+    def test_feature_ranking_includes_categorical_features_and_chi_square_severity(self):
+        ranking = rank_features(
+            psi_results={"amount": {"psi": 0.0}},
+            ks_results={"amount": {"drift_detected": False}},
+            js_results={"amount": {"js_divergence": 0.0}, "country": {"js_divergence": 0.0}, "stable_country": {"js_divergence": 0.0}},
+            chi_square_results={
+                "country": {"drift_detected": True},
+                "stable_country": {"drift_detected": False},
+            },
+        )
+        by_feature = {item["feature"]: item for item in ranking}
+
+        self.assertIn("amount", by_feature)
+        self.assertIn("country", by_feature)
+        self.assertEqual(by_feature["country"]["severity"], "Minor")
+        self.assertEqual(by_feature["stable_country"]["severity"], "None")
 
     def test_health_score_is_bounded_for_actual_metric_results(self):
         psi = calculate_psi(self.baseline, self.batch, ["amount"])

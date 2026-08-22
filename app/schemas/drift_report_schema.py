@@ -36,6 +36,8 @@ class FeatureRankingResponse(BaseModel):
 
     js_divergence: float
 
+    chi_square_drift: bool = False
+
     severity: str
 
 

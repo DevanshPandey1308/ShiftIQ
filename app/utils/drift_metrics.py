@@ -199,8 +199,14 @@ def calculate_chi_square(
 def calculate_js_divergence(
     baseline_df: pd.DataFrame,
     batch_df: pd.DataFrame,
-    numeric_columns: list[str]
+    numeric_columns: list[str],
+    categorical_columns: list[str] | None = None,
 ):
+    """Calculate Jensen-Shannon divergence for numeric and categorical fields.
+
+    ``categorical_columns`` is optional to retain compatibility with existing
+    numeric-only callers.
+    """
     js_results = {}
 
     for column in numeric_columns:
@@ -217,31 +223,44 @@ def calculate_js_divergence(
         bin_edges = _shared_histogram_edges(baseline, batch)
         baseline_hist, _ = np.histogram(baseline, bins=bin_edges)
 
-        batch_hist, _ = np.histogram(
-            batch,
-            bins=bin_edges,
-            density=True
-        )
+        batch_hist, _ = np.histogram(batch, bins=bin_edges)
 
-        baseline_hist = np.where(
-            baseline_hist == 0,
-            0.0001,
-            baseline_hist
-        )
-
-        batch_hist = np.where(
-            batch_hist == 0,
-            0.0001,
-            batch_hist
-        )
-
-        js = jensenshannon(
-            baseline_hist,
-            batch_hist
-        )
+        # jensenshannon accepts probability vectors.  Normalizing both
+        # histogram counts avoids comparing counts to densities when sample
+        # sizes differ.
+        baseline_probabilities = baseline_hist / baseline_hist.sum()
+        batch_probabilities = batch_hist / batch_hist.sum()
+        js = jensenshannon(baseline_probabilities, batch_probabilities)
 
         js_results[column] = {
-            "js_divergence": round(float(js), 4)
+            "js_divergence": round(float(js), 4) if np.isfinite(js) else 0.0
+        }
+
+    for column in categorical_columns or []:
+        baseline_counts = baseline_df[column].dropna().value_counts()
+        batch_counts = batch_df[column].dropna().value_counts()
+
+        if baseline_counts.empty or batch_counts.empty:
+            js_results[column] = {"js_divergence": 0.0}
+            continue
+
+        # Preserve a common category order without relying on category values
+        # being mutually sortable (for example, mixed string/integer labels).
+        categories = baseline_counts.index.union(batch_counts.index)
+        baseline_probabilities = np.array(
+            [baseline_counts.get(category, 0) for category in categories],
+            dtype=float,
+        )
+        batch_probabilities = np.array(
+            [batch_counts.get(category, 0) for category in categories],
+            dtype=float,
+        )
+        baseline_probabilities /= baseline_probabilities.sum()
+        batch_probabilities /= batch_probabilities.sum()
+        js = jensenshannon(baseline_probabilities, batch_probabilities)
+
+        js_results[column] = {
+            "js_divergence": round(float(js), 4) if np.isfinite(js) else 0.0
         }
 
     return js_results

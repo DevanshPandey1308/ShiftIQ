@@ -180,7 +180,8 @@ def get_feature_ranking_by_batch(
     return rank_features(
         psi_results=report.psi_results,
         ks_results=report.ks_results,
-        js_results=report.js_results
+        js_results=report.js_results,
+        chi_square_results=report.chi_square_results,
     )
 
 def compare_drift_reports(
