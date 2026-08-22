@@ -393,6 +393,17 @@ def get_recent_activity(
         )
     ]
 
+    batch_ids = [
+        batch.id
+        for batch in (
+            db.query(Batch)
+            .filter(
+                Batch.dataset_id.in_(dataset_ids)
+            )
+            .all()
+        )
+    ]
+
     activities = []
 
     # Recent batches
@@ -420,7 +431,7 @@ def get_recent_activity(
     alerts = (
         db.query(Alert)
         .filter(
-            Alert.model_id.in_(model_ids)
+            Alert.batch_id.in_(batch_ids)
         )
         .order_by(
             Alert.created_at.desc()
@@ -440,7 +451,7 @@ def get_recent_activity(
     insights = (
         db.query(AIInsight)
         .filter(
-            AIInsight.model_id.in_(model_ids)
+            AIInsight.batch_id.in_(batch_ids)
         )
         .order_by(
             AIInsight.created_at.desc()
