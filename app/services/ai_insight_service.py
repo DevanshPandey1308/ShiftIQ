@@ -149,10 +149,10 @@ def _severity_for_health_score(health_score: float) -> str:
     if health_score >= 90:
         return "none"
     if health_score >= 70:
-        return "low"
+        return "minor"
     if health_score >= 40:
-        return "medium"
-    return "high"
+        return "moderate"
+    return "critical"
 
 
 def _feature_statistics(report) -> list[dict]:

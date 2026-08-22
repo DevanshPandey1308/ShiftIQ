@@ -34,6 +34,8 @@ from app.services.ai_insight_service import (
 from app.services.webhook_sender import (
     send_webhook_notifications
 )
+from app.utils.feature_ranking import rank_features
+from app.utils.tabular import json_safe
 
 
 def get_overall_severity(health_score: float) -> str:
@@ -127,25 +129,35 @@ def process_dataset(
 
             health_score = comparison["health_score"]
 
+            feature_ranking = rank_features(
+                comparison["psi_results"],
+                comparison["ks_results"],
+                comparison["js_results"],
+                comparison["chi_square_results"],
+                comparison["missing_value_drift"],
+                baseline_dataset.profile_data,
+                profile,
+            )
+
             batch.health_score = health_score
 
             severity = get_overall_severity(
                 health_score
             )
 
-            if severity in {"Moderate", "Critical"}:
-
-                message = (
-                    "Critical data drift detected."
-                    if severity == "Critical"
-                    else "Moderate data drift detected."
-                )
-
+            alerted_features = [
+                feature for feature in feature_ranking
+                if feature["severity"] in {"Moderate", "Critical"}
+            ]
+            for feature in alerted_features:
                 create_alert(
                     db=db,
                     batch_id=batch.id,
-                    severity=severity,
-                    message=message
+                    severity=feature["severity"],
+                    message=(
+                        f"{feature['severity']} data drift detected for feature "
+                        f"'{feature['feature']}'."
+                    ),
                 )
 
             ai_result = generate_ai_insight(
@@ -159,7 +171,8 @@ def process_dataset(
                 recommendation=ai_result["recommendation"]
             )
 
-        batch.status = "Completed"
+        dataset.profile_data = json_safe(profile)
+        batch.status = "done"
         batch.processing_completed_at = datetime.utcnow()
 
         db.commit()
@@ -186,20 +199,33 @@ def process_dataset(
                 "timestamp": datetime.utcnow().isoformat()
             }
 
-            if severity in {"Moderate", "Critical"}:
+            if alerted_features:
 
-                send_webhook_notifications(
-                    db=db,
-                    payload=payload,
-                    owner_id=dataset.owner_id
-                )
+                for feature in alerted_features:
+                    feature_payload = payload | {
+                        "feature": feature["feature"],
+                        "feature_severity": feature["severity"],
+                        "drift_scores": {
+                            "psi": feature["psi"],
+                            "ks_drift": feature["ks_drift"],
+                            "chi_square": feature["chi_square"],
+                            "chi_square_drift": feature["chi_square_drift"],
+                            "js_divergence": feature["js_divergence"],
+                            "missing_value_drift": feature["missing_value_drift"],
+                        },
+                    }
+                    send_webhook_notifications(
+                        db=db,
+                        payload=feature_payload,
+                        owner_id=dataset.owner_id
+                    )
 
         return profile
 
     except Exception:
         db.rollback()
 
-        batch.status = "Failed"
+        batch.status = "failed"
 
         db.commit()
 

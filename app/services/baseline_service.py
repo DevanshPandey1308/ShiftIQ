@@ -15,6 +15,7 @@ from app.services.storage_service import (
     build_baseline_object_key,
     get_object_storage,
 )
+from app.services.audit_service import record_audit_event
 
 
 def _get_baseline(db: Session, baseline_id: int, current_user: User) -> Dataset:
@@ -79,6 +80,14 @@ def create_baseline(
             pass
         db.rollback()
         raise
+    record_audit_event(
+        db,
+        current_user.id,
+        "baseline_uploaded",
+        "dataset",
+        baseline.id,
+        {"model_id": model_id, "row_count": baseline.row_count},
+    )
     return baseline
 
 

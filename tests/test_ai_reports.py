@@ -24,7 +24,7 @@ class AIReportServiceTests(unittest.TestCase):
         payload = json.loads(prompt.split("DRIFT_STATISTICS_JSON:\n", 1)[1])
 
         self.assertEqual(payload["health_score"], 19.6)
-        self.assertEqual(payload["severity"], "high")
+        self.assertEqual(payload["severity"], "critical")
         self.assertEqual(payload["feature_statistics"][0]["feature"], "age")
         self.assertEqual(payload["feature_statistics"][0]["psi"], 0.31)
         self.assertEqual(payload["feature_statistics"][0]["missing_value_drift"], {

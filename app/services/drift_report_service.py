@@ -14,6 +14,16 @@ from app.models.user import User
 from app.utils.feature_ranking import rank_features
 from app.utils.tabular import json_safe
 
+
+def _health_score_severity(health_score: float) -> str:
+    if health_score >= 90:
+        return "None"
+    if health_score >= 70:
+        return "Minor"
+    if health_score >= 40:
+        return "Moderate"
+    return "Critical"
+
 def _get_authorized_batch(
     db: Session,
     batch_id: int,
@@ -70,7 +80,7 @@ def _get_authorized_report(
             detail="Drift report not found."
         )
 
-    _get_authorized_batch(
+    batch = _get_authorized_batch(
         db=db,
         batch_id=report.batch_id,
         current_user=current_user
@@ -159,7 +169,7 @@ def get_feature_ranking_by_batch(
     batch_id: int,
     current_user: User
 ):
-    _get_authorized_batch(
+    batch = _get_authorized_batch(
         db=db,
         batch_id=batch_id,
         current_user=current_user
@@ -182,6 +192,9 @@ def get_feature_ranking_by_batch(
         ks_results=report.ks_results,
         js_results=report.js_results,
         chi_square_results=report.chi_square_results,
+        missing_value_drift=report.missing_value_drift,
+        baseline_profile=(batch.baseline_dataset.profile_data if batch.baseline_dataset else None),
+        batch_profile=(batch.dataset.profile_data if batch.dataset else None),
     )
 
 def compare_drift_reports(
@@ -240,6 +253,8 @@ def compare_drift_reports(
         "health_score_b": report_b.health_score,
         "health_score_change": health_difference,
         "health_trend": trend,
+        "severity_a": _health_score_severity(report_a.health_score),
+        "severity_b": _health_score_severity(report_b.health_score),
 
         "psi_comparison": {
             "batch_a": report_a.psi_results,
@@ -292,14 +307,7 @@ def get_drift_report_summary(
 
     health_score = report.health_score
 
-    if health_score >= 90:
-        severity = "NONE"
-    elif health_score >= 70:
-        severity = "LOW"
-    elif health_score >= 40:
-        severity = "MEDIUM"
-    else:
-        severity = "HIGH"
+    severity = _health_score_severity(health_score)
 
     return {
         "batch_id": batch.id,
@@ -343,7 +351,7 @@ def get_drift_history(
     batch_datasets = (
         db.query(Dataset)
         .filter(
-            Dataset.model_id == baseline.model_id,
+            Dataset.owner_id == current_user.id,
             Dataset.dataset_type == "BATCH"
         )
         .order_by(Dataset.created_at.asc())
@@ -354,24 +362,20 @@ def get_drift_history(
 
     for dataset in batch_datasets:
 
-        if not dataset.batches:
-            continue
+        batch = next(
+            (item for item in dataset.batches if item.baseline_dataset_id == baseline.id),
+            None,
+        )
 
-        batch = dataset.batches[0]
+        if not batch:
+            continue
 
         if not batch.drift_report:
             continue
 
         report = batch.drift_report
 
-        if report.health_score >= 90:
-            severity = "NONE"
-        elif report.health_score >= 70:
-            severity = "LOW"
-        elif report.health_score >= 40:
-            severity = "MEDIUM"
-        else:
-            severity = "HIGH"
+        severity = _health_score_severity(report.health_score)
 
         history.append({
             "batch_id": batch.id,
@@ -472,13 +476,22 @@ def export_drift_report_csv(
         "KS Statistic",
         "KS P-Value",
         "KS Drift",
-        "JS Divergence"
+        "Chi-Square",
+        "Chi-Square P-Value",
+        "Chi-Square Drift",
+        "JS Divergence",
+        "Baseline Missing %",
+        "Batch Missing %",
+        "Missing Difference %",
+        "Missing Drift",
     ])
 
     psi_results = json_safe(report.psi_results or {})
     ks_results = json_safe(report.ks_results or {})
+    chi_square_results = json_safe(report.chi_square_results or {})
     js_results = json_safe(report.js_results or {})
-    features = psi_results.keys()
+    missing_value_drift = json_safe(report.missing_value_drift or {})
+    features = sorted(set(psi_results) | set(ks_results) | set(chi_square_results) | set(js_results) | set(missing_value_drift))
 
     for feature in features:
 
@@ -486,7 +499,11 @@ def export_drift_report_csv(
 
         ks = ks_results.get(feature, {})
 
+        chi_square = chi_square_results.get(feature, {})
+
         js = js_results.get(feature, {})
+
+        missing = missing_value_drift.get(feature, {})
 
         writer.writerow([
             feature,
@@ -495,7 +512,14 @@ def export_drift_report_csv(
             ks.get("ks_statistic"),
             ks.get("p_value"),
             ks.get("drift_detected"),
-            js.get("js_divergence")
+            chi_square.get("chi_square"),
+            chi_square.get("p_value"),
+            chi_square.get("drift_detected"),
+            js.get("js_divergence"),
+            missing.get("baseline_missing_percent"),
+            missing.get("batch_missing_percent"),
+            missing.get("difference_percent"),
+            missing.get("status"),
         ])
 
     csv_content = output.getvalue()

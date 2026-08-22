@@ -86,11 +86,11 @@ def calculate_psi(
         psi = float(psi)
 
         if psi < 0.1:
-            status = "No Drift"
-        elif psi < 0.25:
-            status = "Moderate Drift"
+            status = "Stable"
+        elif psi <= 0.2:
+            status = "Minor Drift"
         else:
-            status = "Significant Drift"
+            status = "Major Drift"
 
         psi_results[column] = {
             "psi": round(psi, 4),

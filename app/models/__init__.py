@@ -8,3 +8,4 @@ from .ai_insight import AIInsight
 from .webhook import Webhook
 from .api_key import APIKey
 from .processing_job import ProcessingJob
+from .audit_log import AuditLog

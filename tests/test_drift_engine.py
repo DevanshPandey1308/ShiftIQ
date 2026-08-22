@@ -16,6 +16,7 @@ from app.services.drift_report_service import (
     create_drift_report,
     export_drift_report_csv,
     export_drift_report_json,
+    get_drift_report_summary,
 )
 from app.utils.drift_metrics import (
     calculate_chi_square,
@@ -122,6 +123,9 @@ class DriftEngineTests(unittest.TestCase):
                 "country": {"drift_detected": True},
                 "stable_country": {"drift_detected": False},
             },
+            missing_value_drift={"country": {"status": "Moderate"}},
+            baseline_profile={"categorical_statistics": {"country": {"distribution": {"IN": 2}}}},
+            batch_profile={"categorical_statistics": {"country": {"distribution": {"DE": 2}}}},
         )
         by_feature = {item["feature"]: item for item in ranking}
 
@@ -129,6 +133,108 @@ class DriftEngineTests(unittest.TestCase):
         self.assertIn("country", by_feature)
         self.assertEqual(by_feature["country"]["severity"], "Minor")
         self.assertEqual(by_feature["stable_country"]["severity"], "None")
+        self.assertEqual(by_feature["country"]["missing_value_drift"]["status"], "Moderate")
+        self.assertEqual(by_feature["country"]["baseline_statistics"]["distribution"], {"IN": 2})
+
+    def test_profiles_include_numeric_and_categorical_distributions(self):
+        from app.utils.profiler import get_categorical_statistics
+
+        numeric = get_numeric_statistics(pd.DataFrame({"amount": [1.0, 2.0, 3.0]}))
+        categorical = get_categorical_statistics(pd.DataFrame({"country": ["IN", "IN", "US"]}))
+
+        self.assertEqual(sum(numeric["amount"]["distribution"]["counts"]), 3)
+        self.assertEqual(categorical["country"]["distribution"], {"IN": 2, "US": 1})
+
+    def test_csv_export_includes_categorical_only_metric_features(self):
+        batch = SimpleNamespace(id=7, dataset_id=4)
+        dataset = SimpleNamespace(owner_id=3)
+        persisted = SimpleNamespace(
+            id=11, batch_id=7,
+            psi_results={"amount": {"psi": 0.2, "status": "Minor Drift"}},
+            ks_results={"amount": {"ks_statistic": 0.2, "p_value": 0.1, "drift_detected": False}},
+            chi_square_results={"country": {"chi_square": 20.0, "p_value": 0.01, "drift_detected": True}},
+            js_results={"country": {"js_divergence": 0.3}},
+            missing_value_drift={"country": {"baseline_missing_percent": 0.0, "batch_missing_percent": 10.0, "difference_percent": 10.0, "status": "Minor"}},
+        )
+        db = _ReportSession({Batch: batch, Dataset: dataset, DriftReport: persisted})
+
+        rows = list(csv.reader(export_drift_report_csv(db, 7, SimpleNamespace(id=3)).body.decode().splitlines()))
+        headers = rows[0]
+        country = next(row for row in rows[1:] if row[0] == "country")
+
+        self.assertIn("Chi-Square", headers)
+        self.assertEqual(country[headers.index("Chi-Square")], "20.0")
+
+    def test_report_summary_uses_blueprint_severity_labels(self):
+        batch = SimpleNamespace(id=7, dataset_id=4, status="done", processing_started_at=None, processing_completed_at=None)
+        dataset = SimpleNamespace(owner_id=3)
+        report = SimpleNamespace(batch_id=7, health_score=65.0, created_at=datetime(2026, 1, 1))
+        db = _ReportSession({Batch: batch, Dataset: dataset, DriftReport: report})
+
+        self.assertEqual(get_drift_report_summary(db, 7, SimpleNamespace(id=3))["severity"], "Moderate")
+
+    def test_processing_creates_feature_alerts_and_feature_webhook_payloads(self):
+        from unittest.mock import patch
+        from app.services.processing_service import process_dataset
+
+        class ProcessingQuery:
+            def __init__(self, value):
+                self.value = value
+
+            def filter(self, *args):
+                return self
+
+            def first(self):
+                return self.value
+
+        class ProcessingSession:
+            def __init__(self, batch, dataset):
+                self.values = {Batch: batch, Dataset: dataset}
+
+            def query(self, model):
+                return ProcessingQuery(self.values[model])
+
+            def commit(self):
+                pass
+
+            def rollback(self):
+                pass
+
+        baseline = SimpleNamespace(
+            file_path="baseline.csv",
+            profile_data={"numeric_statistics": {"amount": {"mean": 1.0}}},
+        )
+        dataset = SimpleNamespace(id=4, dataset_type="BATCH", file_path="batch.csv", owner_id=3, profile_data=None)
+        batch = SimpleNamespace(id=7, dataset_id=4, baseline_dataset=baseline, status="pending", health_score=None)
+        comparison = {
+            "psi_results": {"amount": {"psi": 0.3}},
+            "ks_results": {"amount": {"drift_detected": True}},
+            "chi_square_results": {},
+            "js_results": {"amount": {"js_divergence": 0.25}},
+            "missing_value_drift": {"amount": {"status": "None"}},
+            "health_score": 30.0,
+            "numeric_columns": ["amount"],
+            "categorical_columns": [],
+        }
+        alerts = []
+        payloads = []
+        session = ProcessingSession(batch, dataset)
+
+        with patch("app.utils.tabular.read_tabular_file", return_value=pd.DataFrame({"amount": [10.0, 20.0]})), patch(
+            "app.services.processing_service.prepare_dataset_comparison", return_value=comparison
+        ), patch("app.services.processing_service.create_drift_report"), patch(
+            "app.services.processing_service.create_alert", side_effect=lambda **kwargs: alerts.append(kwargs)
+        ), patch("app.services.processing_service.generate_ai_insight", return_value={"insight": "Grounded summary", "recommendation": "Review data"}), patch(
+            "app.services.processing_service.create_ai_insight"
+        ), patch("app.services.processing_service.send_webhook_notifications", side_effect=lambda **kwargs: payloads.append(kwargs["payload"])):
+            process_dataset(session, 7)
+
+        self.assertEqual(batch.status, "done")
+        self.assertIsNotNone(dataset.profile_data)
+        self.assertEqual(alerts[0]["severity"], "Critical")
+        self.assertEqual(payloads[0]["feature"], "amount")
+        self.assertEqual(payloads[0]["feature_severity"], "Critical")
+        self.assertEqual(payloads[0]["ai_insight"], "Grounded summary")
 
     def test_health_score_is_bounded_for_actual_metric_results(self):
         psi = calculate_psi(self.baseline, self.batch, ["amount"])

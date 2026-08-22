@@ -52,12 +52,16 @@ def rank_features(
     ks_results: dict,
     js_results: dict,
     chi_square_results: dict | None = None,
+    missing_value_drift: dict | None = None,
+    baseline_profile: dict | None = None,
+    batch_profile: dict | None = None,
 ) -> List[dict]:
 
     ranking = []
 
     chi_square_results = chi_square_results or {}
-    features = set(psi_results) | set(ks_results) | set(chi_square_results) | set(js_results)
+    missing_value_drift = missing_value_drift or {}
+    features = set(psi_results) | set(ks_results) | set(chi_square_results) | set(js_results) | set(missing_value_drift)
 
     for feature in features:
 
@@ -69,6 +73,15 @@ def rank_features(
         chi_square_drift = chi_square.get("drift_detected", False)
 
         js = js_results.get(feature, {}).get("js_divergence", 0.0)
+        missing = missing_value_drift.get(feature, {})
+
+        def profile_statistics(profile: dict | None) -> dict | None:
+            if not profile:
+                return None
+            return (
+                profile.get("numeric_statistics", {}).get(feature)
+                or profile.get("categorical_statistics", {}).get(feature)
+            )
 
         severity = get_feature_severity(
             psi,
@@ -83,7 +96,12 @@ def rank_features(
                 "psi": psi,
                 "ks_drift": ks,
                 "js_divergence": js,
+                "chi_square": chi_square.get("chi_square", 0.0),
+                "chi_square_p_value": chi_square.get("p_value", 1.0),
                 "chi_square_drift": chi_square_drift,
+                "missing_value_drift": missing,
+                "baseline_statistics": profile_statistics(baseline_profile),
+                "batch_statistics": profile_statistics(batch_profile),
                 "severity": severity
             }
         )

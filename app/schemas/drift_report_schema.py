@@ -38,6 +38,16 @@ class FeatureRankingResponse(BaseModel):
 
     chi_square_drift: bool = False
 
+    chi_square: float = 0.0
+
+    chi_square_p_value: float = 1.0
+
+    missing_value_drift: dict | None = None
+
+    baseline_statistics: dict | None = None
+
+    batch_statistics: dict | None = None
+
     severity: str
 
 
@@ -50,6 +60,9 @@ class BatchComparisonResponse(BaseModel):
     health_score_change: float
 
     health_trend: str
+
+    severity_a: str
+    severity_b: str
 
     psi_comparison: dict
     ks_comparison: dict

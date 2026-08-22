@@ -263,7 +263,7 @@ def get_alert_analytics(
         db.query(Alert)
         .filter(
             Alert.batch_id.in_(batch_ids),
-            Alert.severity == "HIGH"
+            Alert.severity.in_(["Critical", "HIGH"])
         )
         .count()
     )
@@ -272,7 +272,7 @@ def get_alert_analytics(
         db.query(Alert)
         .filter(
             Alert.batch_id.in_(batch_ids),
-            Alert.severity == "MEDIUM"
+            Alert.severity.in_(["Moderate", "MEDIUM"])
         )
         .count()
     )
@@ -281,7 +281,7 @@ def get_alert_analytics(
         db.query(Alert)
         .filter(
             Alert.batch_id.in_(batch_ids),
-            Alert.severity == "LOW"
+            Alert.severity.in_(["Minor", "LOW"])
         )
         .count()
     )

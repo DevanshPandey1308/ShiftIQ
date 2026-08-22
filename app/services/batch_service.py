@@ -21,6 +21,7 @@ from app.services.storage_service import (
     build_batch_object_key,
     get_object_storage,
 )
+from app.services.audit_service import record_audit_event
 
 
 def create_batch(
@@ -144,6 +145,15 @@ def upload_batch(
             status_code=503,
             detail="Unable to queue batch processing task."
         ) from exc
+
+    record_audit_event(
+        db,
+        current_user.id,
+        "batch_uploaded",
+        "batch",
+        batch.id,
+        {"baseline_dataset_id": baseline.id, "job_id": job.id},
+    )
 
     return {"batch_id": batch.id, "job_id": job.id, "status": job.status}
 

@@ -52,9 +52,9 @@ def process_blueprint_batch_task(batch_id: int, job_id: int):
 
         process_dataset(db=db, batch_id=batch_id)
 
-        job.status = "completed"
+        job.status = "done"
         job.completed_at = datetime.utcnow()
-        batch.status = "completed"
+        batch.status = "done"
         batch.processing_completed_at = job.completed_at
         db.commit()
         complete_batch_processing(metric_started_at, getattr(batch, "health_score", None))

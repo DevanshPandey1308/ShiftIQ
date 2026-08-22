@@ -141,6 +141,19 @@ class PhaseOneUnitTests(unittest.TestCase):
         self.assertEqual(stored_key.key_hash, hash_api_key(raw_key))
         self.assertNotEqual(stored_key.key_hash, raw_key)
 
+    def test_ingestion_audit_event_is_persisted_with_owner_context(self):
+        from app.services.audit_service import record_audit_event
+
+        db = FakeSession()
+        event = record_audit_event(
+            db, 7, "baseline_uploaded", "dataset", 3, {"row_count": 2}
+        )
+
+        self.assertTrue(db.committed)
+        self.assertEqual(event.owner_id, 7)
+        self.assertEqual(event.action, "baseline_uploaded")
+        self.assertEqual(event.details, {"row_count": 2})
+
     def test_celery_task_transitions_persisted_job_and_batch(self):
         from app.models.batch import Batch
         from app.models.processing_job import ProcessingJob
@@ -161,8 +174,8 @@ class PhaseOneUnitTests(unittest.TestCase):
             dataset_tasks.process_blueprint_batch_task(4, 9)
 
         process.assert_called_once_with(db=db, batch_id=4)
-        self.assertEqual(job.status, "completed")
-        self.assertEqual(batch.status, "completed")
+        self.assertEqual(job.status, "done")
+        self.assertEqual(batch.status, "done")
         self.assertIsNotNone(job.started_at)
         self.assertIsNotNone(job.completed_at)
         self.assertIsNotNone(batch.processing_started_at)
