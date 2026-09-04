@@ -152,10 +152,3 @@ The test suite covers drift calculations, AI-report contracts, report contracts,
 pytest
 ```
 
-## Demo
-
-A five-minute product walkthrough is coming soon.
-
-## Current status
-
-The repository implements the core ingestion-to-report loop, asynchronous processing, multi-method analysis, feature alerts/webhooks, historical reporting, configurable AI reports, and local Docker observability. Cloud deployment, CI/CD, and a production frontend container are not represented in the current Compose stack and are natural next steps.
