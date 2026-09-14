@@ -27,9 +27,9 @@ export default function MetricCard({
     red: "bg-rose-500/10 text-rose-600 ring-rose-500/10 dark:text-rose-400",
   };
   return (
-    <Card className="min-h-40 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
-      <CardContent className="flex h-full items-center gap-4 p-5 sm:p-6">
-        <div className={`flex size-12 shrink-0 items-center justify-center rounded-2xl ring-1 ${tones[tone]}`}>
+    <Card className="min-h-34 !ring-0 shadow-md shadow-slate-950/[0.06] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-slate-950/[0.09]">
+      <CardContent className="flex h-full items-center gap-3.5 p-4 sm:p-5">
+        <div className={`flex size-11 shrink-0 items-center justify-center rounded-xl ring-1 ${tones[tone]}`}>
           <Icon className="size-5" />
         </div>
         <div>
@@ -37,11 +37,11 @@ export default function MetricCard({
             {title}
           </p>
 
-          <p className="mt-1.5 text-3xl font-bold tracking-tight text-foreground sm:text-[2rem]">
+          <p className="mt-1 text-3xl font-bold tracking-tight text-foreground">
             {value}
           </p>
 
-          <p className="mt-1.5 text-sm text-muted-foreground">
+          <p className="mt-1 text-sm text-muted-foreground">
             {description}
           </p>
         </div>
