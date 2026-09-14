@@ -130,6 +130,29 @@ class PhaseOneUnitTests(unittest.TestCase):
         self.assertIn("categorical_statistics", baseline.profile_data)
         self.assertEqual(baseline.file_path, "baselines/7/1/source.csv")
 
+    def test_baseline_upload_passes_the_original_csv_stream_to_object_storage(self):
+        from app.services.baseline_service import create_baseline
+
+        class CaptureStorage:
+            def __init__(self):
+                self.uploaded = None
+
+            def upload_fileobj(self, key, fileobj):
+                fileobj.seek(0)
+                self.uploaded = (key, fileobj.read())
+
+            def delete_object(self, key):
+                pass
+
+        content = b"age,city\n20,Delhi\n30,Mumbai\n"
+        storage = CaptureStorage()
+        with patch("app.services.baseline_service.get_object_storage", return_value=storage):
+            create_baseline(
+                FakeSession(), "base", upload("baseline.csv", content), SimpleNamespace(id=7)
+            )
+
+        self.assertEqual(storage.uploaded, ("baselines/7/1/source.csv", content))
+
     def test_api_key_persists_only_the_hash(self):
         db = FakeSession()
         raw_key = create_api_key(db, SimpleNamespace(id=7))

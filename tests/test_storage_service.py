@@ -54,6 +54,16 @@ class StorageServiceTests(unittest.TestCase):
         self.storage.delete_object(key)
         self.assertFalse(self.storage.exists(key))
 
+    def test_upload_rewinds_a_stream_consumed_by_tabular_processing(self):
+        key = build_baseline_object_key(7, 30, "baseline.csv")
+        contents = b"age,city\n20,Delhi\n"
+        stream = io.BytesIO(contents)
+        stream.read()
+
+        self.storage.upload_fileobj(key, stream)
+
+        self.assertEqual(self.storage.download_bytes(key), contents)
+
     def test_missing_object_is_reported_without_substituting_another_key(self):
         missing_key = build_baseline_object_key(7, 30, "baseline.csv")
 

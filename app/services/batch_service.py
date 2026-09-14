@@ -1,3 +1,5 @@
+from io import BytesIO
+
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
@@ -92,6 +94,12 @@ def upload_batch(
     current_user: User
 ) -> dict:
     baseline = _get_baseline(db, baseline_id, current_user)
+    try:
+        file.file.seek(0)
+        uploaded_bytes = file.file.read()
+    except OSError as exc:
+        raise HTTPException(status_code=400, detail="Unable to read the uploaded tabular dataset.") from exc
+
     metadata = validate_batch_schema(baseline, file)
 
     dataset = Dataset(
@@ -116,7 +124,7 @@ def upload_batch(
 
     file_path = build_batch_object_key(current_user.id, batch.id, file.filename)
     try:
-        get_object_storage().upload_fileobj(file_path, file.file)
+        get_object_storage().upload_fileobj(file_path, BytesIO(uploaded_bytes))
     except ObjectStorageError as exc:
         db.rollback()
         raise HTTPException(status_code=503, detail="Unable to store batch dataset.") from exc

@@ -68,6 +68,35 @@ class AIReportServiceTests(unittest.TestCase):
 
         self.assertEqual(error.exception.status_code, 503)
 
+    def test_missing_api_key_explains_how_to_enable_ai_reports(self):
+        with patch.object(ai_insight_service.settings, "AI_REPORT_PROVIDER", "openai"), patch.object(
+            ai_insight_service.settings, "OPENAI_API_KEY", ""
+        ), patch.object(ai_insight_service.settings, "OPENAI_MODEL", "gpt-4.1-mini"):
+            with self.assertRaises(HTTPException) as error:
+                ai_insight_service._get_ai_report_configuration()
+
+        self.assertEqual(error.exception.status_code, 503)
+        self.assertIn("OPENAI_API_KEY", error.exception.detail)
+
+    def test_ollama_generation_returns_local_provider_text(self):
+        response = MagicMock()
+        response.read.return_value = b'{"response": "Investigate the age distribution shift."}'
+        urlopen_result = MagicMock()
+        urlopen_result.__enter__.return_value = response
+
+        with patch.object(ai_insight_service, "get_drift_report_by_batch", return_value=self.report), patch.object(
+            ai_insight_service.settings, "AI_REPORT_PROVIDER", "ollama"
+        ), patch.object(ai_insight_service.settings, "OLLAMA_BASE_URL", "http://localhost:11434"), patch.object(
+            ai_insight_service.settings, "OLLAMA_MODEL", "llama3.2:1b"
+        ), patch.object(ai_insight_service, "urlopen", return_value=urlopen_result) as mocked_urlopen:
+            result = ai_insight_service.generate_ai_drift_report(
+                SimpleNamespace(), 39, SimpleNamespace(id=7)
+            )
+
+        self.assertEqual(result["model"], "llama3.2:1b")
+        self.assertEqual(result["report"], "Investigate the age distribution shift.")
+        self.assertEqual(mocked_urlopen.call_args.args[0].full_url, "http://localhost:11434/api/generate")
+
     def test_authorization_error_from_persisted_report_lookup_is_preserved(self):
         forbidden = HTTPException(status_code=403, detail="You are not authorized to access this batch.")
 

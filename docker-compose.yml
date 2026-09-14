@@ -13,14 +13,24 @@ x-app-environment: &app-environment
   S3_BUCKET: ${S3_BUCKET}
   S3_REGION: ${S3_REGION:-us-east-1}
   S3_SECURE: ${S3_SECURE:-false}
-  AI_REPORT_PROVIDER: ${AI_REPORT_PROVIDER:-}
+  AI_REPORT_PROVIDER: ${AI_REPORT_PROVIDER:-openai}
   OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-  OPENAI_MODEL: ${OPENAI_MODEL:-}
+  OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+  OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+  OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:1b}
   AUTO_CHECKS_ENABLED: ${AUTO_CHECKS_ENABLED:-false}
   AUTO_CHECKS_CRON_MINUTE: ${AUTO_CHECKS_CRON_MINUTE:-0}
   AUTO_CHECKS_CRON_HOUR: ${AUTO_CHECKS_CRON_HOUR:-2}
   AUTO_CHECKS_CRON_DAY_OF_WEEK: ${AUTO_CHECKS_CRON_DAY_OF_WEEK:-*}
   PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus_multiproc
+
+# API, migrations, and Celery execute the same application package.  Give
+# them one image tag so `docker compose build` cannot leave workers on an
+# older copy of the source than the HTTP API.
+x-app-image: &app-image
+  build:
+    context: .
+  image: shiftiq-app:local
 
 services:
   postgres:
@@ -74,8 +84,7 @@ services:
       do sleep 2; done; mc mb --ignore-existing local/"$$S3_BUCKET"'
 
   migrate:
-    build:
-      context: .
+    <<: *app-image
     command: ["/bin/sh", "/app/docker/migrate.sh"]
     environment: *app-environment
     depends_on:
@@ -90,8 +99,7 @@ services:
       - prometheus_multiproc:/tmp/prometheus_multiproc
 
   api:
-    build:
-      context: .
+    <<: *app-image
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
     environment: *app-environment
     ports:
@@ -109,8 +117,7 @@ services:
         condition: service_completed_successfully
 
   celery-worker:
-    build:
-      context: .
+    <<: *app-image
     command: ["celery", "-A", "app.celery_app:celery_app", "worker", "--loglevel=INFO"]
     environment: *app-environment
     volumes:
@@ -126,8 +133,7 @@ services:
         condition: service_completed_successfully
 
   celery-beat:
-    build:
-      context: .
+    <<: *app-image
     command: ["celery", "-A", "app.celery_app:celery_app", "beat", "--loglevel=INFO"]
     environment: *app-environment
     volumes:

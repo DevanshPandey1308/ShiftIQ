@@ -199,19 +199,43 @@ def _build_ai_report_prompt(report) -> str:
     )
 
 
-def _get_ai_report_configuration() -> tuple[str, str]:
-    provider = (settings.AI_REPORT_PROVIDER or "").casefold()
+def _get_ai_report_configuration() -> tuple[str, str, str]:
+    provider = (settings.AI_REPORT_PROVIDER or "").strip().casefold()
+    api_key = (settings.OPENAI_API_KEY or "").strip()
+    openai_model = (settings.OPENAI_MODEL or "").strip()
+    ollama_base_url = (settings.OLLAMA_BASE_URL or "").strip().rstrip("/")
+    ollama_model = (settings.OLLAMA_MODEL or "").strip()
 
-    if provider != "openai" or not settings.OPENAI_API_KEY or not settings.OPENAI_MODEL:
+    if provider == "ollama":
+        if not ollama_base_url or not ollama_model:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Local AI report generation needs OLLAMA_BASE_URL and OLLAMA_MODEL.",
+            )
+        return provider, ollama_base_url, ollama_model
+
+    if provider != "openai":
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="AI report generation requires AI_REPORT_PROVIDER=openai or ollama.",
+        )
+
+    if not api_key:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=(
-                "AI report generation is not configured. Set AI_REPORT_PROVIDER=openai, "
-                "OPENAI_API_KEY, and OPENAI_MODEL."
+                "AI report generation needs an OpenAI API key. Set OPENAI_API_KEY in "
+                ".env.docker (Docker) or .env (local), then restart the API."
             ),
         )
 
-    return settings.OPENAI_API_KEY, settings.OPENAI_MODEL
+    if not openai_model:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="AI report generation needs OPENAI_MODEL (for example, gpt-4.1-mini).",
+        )
+
+    return provider, api_key, openai_model
 
 
 def _generate_openai_report(prompt: str, api_key: str, model: str) -> str:
@@ -244,10 +268,59 @@ def _generate_openai_report(prompt: str, api_key: str, model: str) -> str:
         if not isinstance(text, str) or not text.strip():
             raise ValueError("The LLM returned an empty report.")
         return text.strip()
-    except (HTTPError, URLError, OSError, KeyError, IndexError, TypeError, ValueError) as exc:
+    except HTTPError as exc:
+        if exc.code == status.HTTP_401_UNAUTHORIZED:
+            detail = "OpenAI rejected the configured API key. Update OPENAI_API_KEY and restart the API."
+        elif exc.code == status.HTTP_429_TOO_MANY_REQUESTS:
+            detail = "OpenAI rate limit or quota was reached. Please try again shortly."
+        else:
+            detail = f"OpenAI could not generate the report (HTTP {exc.code}). Please try again."
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=detail,
+        ) from exc
+    except (URLError, OSError, KeyError, IndexError, TypeError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="AI report generation is temporarily unavailable.",
+        ) from exc
+
+
+def _generate_ollama_report(prompt: str, base_url: str, model: str) -> str:
+    """Generate a local report through Ollama without sending data to a cloud provider."""
+    payload = json.dumps({
+        "model": model,
+        "prompt": prompt,
+        "system": "Produce accurate, business-readable data-drift reports.",
+        "stream": False,
+        "options": {"temperature": 0.2},
+    }).encode("utf-8")
+    request = Request(
+        f"{base_url}/api/generate",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+
+    try:
+        with urlopen(request, timeout=120) as response:
+            result = json.loads(response.read().decode("utf-8"))
+        text = result["response"]
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("Ollama returned an empty report.")
+        return text.strip()
+    except HTTPError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Ollama could not generate the report (HTTP {exc.code}).",
+        ) from exc
+    except (URLError, OSError, KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Local Ollama is unavailable. Start Ollama and make sure the configured "
+                "model has been downloaded."
+            ),
         ) from exc
 
 
@@ -257,7 +330,12 @@ def generate_ai_drift_report(
     current_user: User,
 ) -> dict:
     report = get_drift_report_by_batch(db, batch_id, current_user)
-    api_key, model = _get_ai_report_configuration()
-    text = _generate_openai_report(_build_ai_report_prompt(report), api_key, model)
+    provider, connection, model = _get_ai_report_configuration()
+    prompt = _build_ai_report_prompt(report)
+    text = (
+        _generate_ollama_report(prompt, connection, model)
+        if provider == "ollama"
+        else _generate_openai_report(prompt, connection, model)
+    )
 
     return {"batch_id": batch_id, "report": text, "model": model}

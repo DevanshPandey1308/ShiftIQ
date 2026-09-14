@@ -22,10 +22,9 @@ def get_tabular_format(filename: str | None) -> str:
 
 
 def read_uploaded_tabular_file(file: UploadFile) -> pd.DataFrame:
-    extension = get_tabular_format(file.filename)
     try:
         file.file.seek(0)
-        dataframe = pd.read_csv(file.file) if extension == ".csv" else pd.read_excel(file.file)
+        contents = file.file.read()
     except Exception as exc:
         raise HTTPException(
             status_code=400,
@@ -33,6 +32,20 @@ def read_uploaded_tabular_file(file: UploadFile) -> pd.DataFrame:
         ) from exc
     finally:
         file.file.seek(0)
+
+    return read_tabular_bytes(file.filename, contents)
+
+
+def read_tabular_bytes(filename: str | None, contents: bytes) -> pd.DataFrame:
+    extension = get_tabular_format(filename)
+    try:
+        source = BytesIO(contents)
+        dataframe = pd.read_csv(source) if extension == ".csv" else pd.read_excel(source)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="Unable to read the uploaded tabular dataset."
+        ) from exc
 
     if dataframe.empty or not len(dataframe.columns):
         raise HTTPException(

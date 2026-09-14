@@ -6,9 +6,11 @@ class Settings(BaseSettings):
     SECRET_KEY: str
     ALGORITHM: str
     ACCESS_TOKEN_EXPIRE_MINUTES: int
-    AI_REPORT_PROVIDER: str | None = None
+    AI_REPORT_PROVIDER: str = "openai"
     OPENAI_API_KEY: str | None = None
-    OPENAI_MODEL: str | None = None
+    OPENAI_MODEL: str = "gpt-4.1-mini"
+    OLLAMA_BASE_URL: str = "http://127.0.0.1:11434"
+    OLLAMA_MODEL: str = "llama3.2:1b"
     S3_ENDPOINT_URL: str | None = None
     S3_ACCESS_KEY: str | None = None
     S3_SECRET_KEY: str | None = None
