@@ -24,6 +24,20 @@ Conventional monitoring can show healthy infrastructure while the data feeding a
 - Provides dashboard APIs and a React dashboard for models, datasets, batches, reports, alerts, and webhooks.
 - Exposes Prometheus batch-processing metrics and ships a provisioned Grafana dashboard.
 
+## Application Showcase
+
+### Monitoring Dashboard
+
+A central view of registered models, batch activity, health trends, and recent drift alerts.
+
+![ShiftIQ monitoring dashboard with model, batch, report, health trend, and alert summaries](docs/screenshots/dashboard.png)
+
+### Drift Alert Log
+
+Review generated drift alerts by severity, affected feature, batch, and status.
+
+![ShiftIQ drift alert log showing severity levels, affected features, batches, and alert status](docs/screenshots/alerts.png)
+
 ## Architecture
 
 ```mermaid
