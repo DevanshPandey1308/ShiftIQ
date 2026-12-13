@@ -32,6 +32,18 @@ A central view of registered models, batch activity, health trends, and recent d
 
 ![ShiftIQ monitoring dashboard with model, batch, report, health trend, and alert summaries](docs/screenshots/dashboard.png)
 
+### Feature-Level Drift & Statistical Analysis
+
+Quantifies feature-level distribution shifts using PSI, Kolmogorov-Smirnov tests, Jensen-Shannon divergence, and Chi-Square tests, with severity-based drift classification.
+
+![ShiftIQ feature-level drift table with PSI, KS drift, Jensen-Shannon divergence, severity classifications, and statistical analysis summaries](docs/screenshots/drift-analysis.png)
+
+### AI-Powered Drift Insights
+
+Uses a locally hosted LLM to translate statistical drift results into plain-English explanations, highlighting affected features and potential business impact.
+
+![ShiftIQ drift report with a locally hosted LLM-generated plain-English explanation and potential business impact](docs/screenshots/ai-insights.png)
+
 ### Drift Alert Log
 
 Review generated drift alerts by severity, affected feature, batch, and status.
